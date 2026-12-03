@@ -1617,6 +1617,8 @@ function duplicateSequence() {
   copySequence(source.key, target);
 }
 
+const defaultSequenceName = (key) => `Sequence ${String(key + 1).padStart(2, "0")}`;
+
 const isEmptySlot = (key) => !sequenceByKey(key) || !notesOf(sequenceByKey(key)).length;
 
 // Copies one sequence's pattern into an empty slot, and shows the copy.
@@ -1628,8 +1630,7 @@ function copySequence(sourceKey, target) {
   const existing = sequenceByKey(target);
   const copy = JSON.parse(JSON.stringify(source));
   copy.key = target;
-  copy.name = existing ? existing.name
-    : `Sequence ${String(target + 1).padStart(2, "0")}`;
+  copy.name = existing ? existing.name : defaultSequenceName(target);
   copy.isNew = existing ? Boolean(existing.isNew) : true;
   state.view.sequences = state.view.sequences.filter((s) => s.key !== target);
   state.view.sequences.push(copy);
@@ -1641,11 +1642,18 @@ function copySequence(sourceKey, target) {
   setStatus(`Copied sequence ${sourceKey + 1} to sequence ${target + 1}.`);
 }
 
-// Moves a pattern into an empty slot, leaving its old slot empty.
+// Moves a pattern into an empty slot, leaving its old slot empty. A name it was given
+// goes with it, and the old slot is named as an empty one is.
 function moveSequence(sourceKey, target) {
+  const name = sequenceByKey(sourceKey).name;
   copySequence(sourceKey, target);
-  sequenceByKey(sourceKey).notes[track().name] = [];
-  if (sequenceByKey(sourceKey).automation) sequenceByKey(sourceKey).automation[track().name] = [];
+  const source = sequenceByKey(sourceKey);
+  source.notes[track().name] = [];
+  if (source.automation) source.automation[track().name] = [];
+  if (name && name !== defaultSequenceName(sourceKey)) {
+    sequenceByKey(target).name = name;
+    source.name = defaultSequenceName(sourceKey);
+  }
   state.dirty.add(sourceKey);
   renderAll();
   scheduleDraft();
