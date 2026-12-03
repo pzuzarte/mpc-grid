@@ -73,7 +73,8 @@ Sample from samples on your computer:
 - The pads are laid out as on the MPC, in banks A-H. Press Enter or drag a sample
   onto a pad, or drop files from the Finder. Click a pad, or use the MPC
   software's keys (Z X C V, A S D F, Q W E R, 1 2 3 4), to hear it.
-- Drag pads onto each other to swap them, or Alt-drag to copy.
+- Drag pads onto each other to swap them, or Alt-drag to copy. A swap moves the
+  pads' notes and knob moves in every sequence too, so patterns keep their sounds.
 - Choose **This computer (kit sounds)** in the Output menu to hear your patterns
   played through the kit from your computer, before saving it, even with no MPC
   connected. **MPC + this computer** plays both.

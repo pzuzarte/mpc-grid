@@ -29,6 +29,7 @@ const Kit = (() => {
     bank: 0,
     selected: 0,
     changes: new Map(), // pad -> { type: "new", name, file, key, source } | { type: "from", pad } | { type: "clear" }
+    swaps: [], // Pad swaps whose notes were moved in the grid, not saved yet: [padA, padB].
     history: [],
     future: [],
     projectPath: null,
@@ -125,8 +126,11 @@ const Kit = (() => {
     else kit.changes.set(pad, change);
   }
 
-  function snapshot() {
-    kit.history.push(new Map(kit.changes));
+  // A step for Undo. swap is the pads whose notes a change swapped, to swap back.
+  function snapshot(swap = null) {
+    const step = new Map(kit.changes);
+    step.swap = swap;
+    kit.history.push(step);
     if (kit.history.length > HISTORY_KEPT) kit.history.shift();
     kit.future = [];
   }
@@ -138,8 +142,13 @@ const Kit = (() => {
       say(redo ? "Nothing to redo in the kit." : "Nothing to undo in the kit.");
       return;
     }
-    to.push(new Map(kit.changes));
-    kit.changes = from.pop();
+    const step = from.pop();
+    const now = new Map(kit.changes);
+    now.swap = step.swap;
+    to.push(now);
+    kit.changes = step;
+    // A swap's notes swap back, or again for Redo.
+    if (step.swap) moveNotes(...step.swap);
     renderPads();
     say(redo ? "Redone." : "Undone.");
   }
@@ -186,19 +195,36 @@ const Kit = (() => {
     say(placed.length === 1 ? `${padName(pad)}: ${Samples.cleanName(placed[0].name).name}.` : `Put ${placed.length} samples on ${padName(pad)} to ${padName(pad + placed.length - 1)}.`);
   }
 
+  /* ---------- Pad swaps and the grid's notes ---------- */
+
+  /* Swaps two pads' notes in the grid, and remembers it until the kit is saved. The
+     swaps are autosaved with the patterns, so if the kit's swaps are lost before saving
+     (the page closes, or another project opens), the notes can be put back. */
+  function moveNotes(a, b) {
+    kit.swaps.push([a, b]);
+    return swapPadNotes(a, b);
+  }
+
+  // The swaps to autosave with this project's patterns.
+  const unsavedSwaps = () => (kit.projectPath === state.path ? kit.swaps.map((swap) => [...swap]) : []);
+
   function movePad(from, to, copy) {
     if (from === to) return;
-    snapshot();
+    snapshot(copy ? null : [from, to]);
     const moving = changeFor(from);
     if (copy) setChange(to, moving);
     else {
-      const other = changeFor(to);
-      setChange(to, moving);
+      // Marked, so both halves of a swap are dropped together if another project opens.
+      const other = { ...changeFor(to), swapped: true };
+      setChange(to, { ...moving, swapped: true });
       setChange(from, other);
     }
+    // A swap takes the patterns with the sounds; a copy leaves them.
+    const moved = copy ? 0 : moveNotes(from, to);
     selectPad(to, { keepBank: true });
     renderPads();
-    say(copy ? `Copied ${padName(from)} to ${padName(to)}.` : `Swapped ${padName(from)} and ${padName(to)}.`);
+    const notes = moved ? `, with their ${moved} note(s) in the patterns` : "";
+    say(copy ? `Copied ${padName(from)} to ${padName(to)}. Its notes in the patterns stay on ${padName(from)}.` : `Swapped ${padName(from)} and ${padName(to)}${notes}.`);
   }
 
   function clearPad(pad = kit.selected) {
@@ -528,11 +554,21 @@ const Kit = (() => {
     };
   }
 
+  // Forgets the kit's changes, as Discard changes does. The grid's notes come back from the project.
+  function discard() {
+    kit.changes.clear();
+    kit.history = [];
+    kit.future = [];
+    kit.swaps = [];
+    renderPads();
+  }
+
   // After the kit is saved into a project, its pads are the project's own.
   function saved() {
     kit.changes.clear();
     kit.history = [];
     kit.future = [];
+    kit.swaps = [];
     for (const key of kit.buffers.keys()) if (key.startsWith("project:")) kit.buffers.delete(key);
     renderPads();
   }
@@ -1150,11 +1186,21 @@ const Kit = (() => {
      they're dropped. New samples and emptied pads stay, to save into whichever project. */
   function projectChanged() {
     if (kit.projectPath !== null && kit.projectPath !== state.path) {
-      for (const [pad, change] of kit.changes) if (change.type === "from") kit.changes.delete(pad);
+      for (const [pad, change] of kit.changes) if (change.type === "from" || change.swapped) kit.changes.delete(pad);
       kit.history = [];
       kit.future = [];
+      // That project's swapped notes are put back when it's next opened.
+      kit.swaps = [];
     }
     kit.projectPath = state.path;
+    // Pads swapped here and never saved: the swaps were lost (the page was closed, or
+    // another project opened), so their notes go back to the pads they were on.
+    const lost = kit.swaps.length ? null : state.lostSwaps;
+    state.lostSwaps = [];
+    if (Array.isArray(lost) && lost.length) {
+      for (const [a, b] of [...lost].reverse()) swapPadNotes(a, b);
+      say("Pad swaps from last time weren't saved, so their notes are back on the pads they were on.");
+    }
     silence();
     for (const key of kit.buffers.keys()) if (key.startsWith("project:")) kit.buffers.delete(key);
     if (el("kit-pads")) renderPads();
@@ -1194,7 +1240,7 @@ const Kit = (() => {
   }
 
   return {
-    init, nextEmptyPad, output, pending, place, preload, projectChanged, sampleOn, saved,
+    discard, init, nextEmptyPad, output, pending, place, unsavedSwaps, preload, projectChanged, sampleOn, saved,
     hasChanges: () => kit.changes.size > 0,
     isOpen: () => kit.tab === "kit",
   };

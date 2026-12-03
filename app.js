@@ -326,6 +326,8 @@ async function loadView(view) {
     state.view.sequences = [...merged.values()].sort((a, b) => a.key - b.key);
     state.dirty = new Set(draft.dirty);
   }
+  // Kit pad swaps whose notes moved here, if the kit's side of them wasn't saved.
+  state.lostSwaps = Array.isArray(draft?.kitSwaps) ? draft.kitSwaps : [];
   // Pad filter modes changed here and not saved yet.
   state.padFilters = draft?.padFilters && typeof draft.padFilters === "object" ? draft.padFilters : {};
   for (const item of state.view.tracks || []) {
@@ -561,13 +563,15 @@ async function copyToCard() {
 }
 
 async function discardChanges() {
-  if (!window.confirm("Discard all unsaved patterns in this project?")) return;
+  const kit = Kit.hasChanges() ? " and kit changes" : "";
+  if (!window.confirm(`Discard all unsaved patterns${kit} in this project?`)) return;
   stop();
+  Kit.discard();
   window.clearTimeout(state.draftTimer);
   state.draftTimer = null;
   await backend.writeDraft({ name: draftName(), draft: null });
   await openProject(state.path);
-  setStatus("Unsaved patterns discarded.");
+  setStatus(kit ? "Unsaved patterns and kit changes discarded." : "Unsaved patterns discarded.");
 }
 
 function scheduleDraft() {
@@ -585,6 +589,7 @@ function writeDraft() {
     padFilters: state.padFilters,
     dirty: [...state.dirty],
     currentKey: state.currentKey,
+    kitSwaps: Kit.unsavedSwaps(),
   } : null;
   return backend.writeDraft({ name: draftName(), draft });
 }
@@ -933,6 +938,42 @@ function editablePoints() {
   seq.automation ??= {};
   seq.automation[track().name] ??= [];
   return seq.automation[track().name];
+}
+
+/* Swaps what the grid plays on two pads: their notes and knob moves in every sequence,
+   their mutes and their open knob lanes. The Kit tab calls it when it swaps two pads, so
+   the patterns follow the sounds. Gives how many notes moved. */
+function swapPadNotes(padA, padB) {
+  const noteOf = (pad) => track().pads.find((item) => item.pad === pad)?.note;
+  const a = noteOf(padA);
+  const b = noteOf(padB);
+  if (a === undefined || b === undefined || a === b) return 0;
+  const swap = (note) => (note === a ? b : note === b ? a : note);
+  stop();
+  let moved = 0;
+  for (const seq of state.view.sequences) {
+    let touched = false;
+    for (const note of notesOf(seq)) {
+      if (note.note !== a && note.note !== b) continue;
+      note.note = swap(note.note);
+      moved += 1;
+      touched = true;
+    }
+    for (const point of seq.automation?.[track().name] || []) {
+      if (point.note !== a && point.note !== b) continue;
+      point.note = swap(point.note);
+      touched = true;
+    }
+    if (touched) state.dirty.add(seq.key);
+  }
+  state.muted = new Set([...state.muted].map(swap));
+  for (const lane of state.lanes) lane.note = swap(lane.note);
+  // Undo here keeps notes as they were before the swap, so it starts again.
+  state.undo = [];
+  state.redo = [];
+  renderAll();
+  scheduleDraft();
+  return moved;
 }
 
 // Sets a pad's own filter mode. Save keeps it in the project.

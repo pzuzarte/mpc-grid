@@ -216,7 +216,7 @@
     </div>
   </div>
 </section>
-<p class="hint kit-only">Arrow keys: move through samples and hear them. Enter: put the sample on the selected pad and move to the next pad. Right and Left: into and out of folders. Z X C V, A S D F, Q W E R, 1 2 3 4: play pads 1-16. Shift+1-8: banks A-H. Drag a sample, or files from the Finder, onto a pad. Drag a pad onto another to swap them, or Alt-drag to copy.</p>
+<p class="hint kit-only">Arrow keys: move through samples and hear them. Enter: put the sample on the selected pad and move to the next pad. Right and Left: into and out of folders. Z X C V, A S D F, Q W E R, 1 2 3 4: play pads 1-16. Shift+1-8: banks A-H. Drag a sample, or files from the Finder, onto a pad. Drag a pad onto another to swap them, notes and all, or Alt-drag to copy.</p>
 
 <section id="sounds" class="kit sounds sounds-only" aria-label="Sound maker">
   <div class="kit-panel snd-make">
@@ -392,7 +392,7 @@
       <li>Click <b>Choose samples folder</b> and pick the folder your samples are in. Only this page reads it, and nothing is uploaded. On later visits the browser may ask again: click <b>Allow samples folder</b>.</li>
       <li>Click a folder to open it, and a sample to hear it. The arrow keys move up and down the list and play each sample, with Auto-play on, and Right and Left go into and out of folders. The search box finds samples in every folder below.</li>
       <li>Click a pad to select it and hear it. Press <kbd>Enter</kbd>, double-click a sample or click <b>Load to pad</b> to put the sample on the selected pad and move to the next pad, so you can fill pads one after another. Or drag a sample onto any pad, or drop files from the Finder onto a pad: several fill the pads from there on. <b>Fill pads from here</b> puts the selected sample and the ones after it on the pads, to the end of the bank.</li>
-      <li>Drag a pad onto another to swap them, or Alt-drag to copy one. <b>Empty pad</b> takes a sample off, <b>Put back</b> returns a pad to how the project has it, <b>Empty all pads</b> starts a kit from scratch, and Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) takes back a change. A yellow dot marks a pad you've changed.</li>
+      <li>Drag a pad onto another to swap them, or Alt-drag to copy one. A swap takes the pads' notes and knob moves in every sequence with them, so your patterns still play the same sounds. A copy leaves the notes where they are. <b>Empty pad</b> takes a sample off, <b>Put back</b> returns a pad to how the project has it, <b>Empty all pads</b> starts a kit from scratch, and Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) takes back a change. A yellow dot marks a pad you've changed.</li>
       <li>Click <b>Save</b>, or press <kbd>Cmd</kbd>+<kbd>S</kbd> on any tab, to save these pads and your unsaved patterns into the open project, as you work. New samples are added to its folder, and the previous version is kept as a backup. When the project is on the card and the card is connected, Save puts it straight on the card. Until then, pads you've changed show in the sequencer's grid in yellow, with a star.</li>
       <li><b>Save as new&hellip;</b> saves a new project with a name you choose instead, leaving the open one as it was. With "No project" open, Save does this too. Use <b>Copy to card</b> to put a new project on the MPC.</li>
     </ol>
@@ -488,11 +488,11 @@
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="samples.js?v=202612021200"></script>
-<script src="kit.js?v=202612032100"></script>
+<script src="kit.js?v=202612032215"></script>
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031900"></script>
 <script src="sounds.js?v=202612032100"></script>
-<script src="app.js?v=202612032000"></script>
+<script src="app.js?v=202612032200"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {
