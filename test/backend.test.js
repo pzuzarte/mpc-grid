@@ -428,3 +428,25 @@ test("patterns and a kit made with no project open are saved as a new project fr
   assert.equal(view.tracks[0].pads[2].sample, "Clap");
   assert.deepEqual(await names(await library.getDirectoryHandle("fresh_[ProjectData]")), ["Clap.wav"]);
 });
+
+test("a library folder that can't be found says so, and choosing one again works", async () => {
+  await backend.setCard(cardRoot);
+  await backend.open({ path: "card:song" });
+  const gone = new FakeDir("MPC_Grid");
+  gone.permission = "granted";
+  await backend.setLibraryFolder(gone);
+  // Moved, renamed, or in a Google Drive that isn't running.
+  gone.keys = async function* keys() { throw Object.assign(new Error("gone"), { name: "NotFoundError" }); };
+  const listing = await backend.projects();
+  assert.deepEqual(listing.library, []);
+  assert.deepEqual(listing.libraryFolder, { status: "missing", name: "MPC_Grid" });
+  await assert.rejects(backend.save({ path: "", base: await projectBytes(), name: "new", edits: [] }), /can't be found/);
+
+  const found = new FakeDir("MPC_Grid");
+  found.permission = "granted";
+  const result = await backend.setLibraryFolder(found);
+  assert.deepEqual(result, { copied: ["song"], skipped: [] }, "what this browser kept is copied in");
+  assert.equal((await backend.projects()).libraryFolder.status, "ready");
+  await backend.save({ path: "", base: await projectBytes(), name: "new", edits: [] });
+  assert.ok((await names(found)).includes("new.xpj"));
+});

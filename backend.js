@@ -185,10 +185,26 @@ const Backend = (() => {
       return (await libraryPermission()) === "granted";
     }
 
+    /* Whether the chosen library folder is still there. It goes missing if it's moved,
+       renamed or deleted, or if it's in Google Drive or the like while that isn't running. */
+    async function libraryMissing() {
+      if (!libraryFolder || !(await libraryReady())) return false;
+      try {
+        for await (const name of libraryFolder.keys()) break;
+        return false;
+      } catch (error) {
+        if (isMissing(error) || error.name === "NotReadableError" || error.name === "InvalidStateError") return true;
+        throw error;
+      }
+    }
+
+    const missingMessage = () => `Your library folder, ${libraryFolder.name}, can't be found. It may have been moved or renamed, or be in Google Drive while Drive isn't running. Click Choose library folder and pick it again.`;
+
     async function ensureLibrary() {
       if (!(await libraryReady())) {
         throw new XpjLib.XpjError("Allow access to your library folder first, with the button at the top.");
       }
+      if (await libraryMissing()) throw new XpjLib.XpjError(missingMessage());
     }
 
     async function requestLibraryPermission() {
@@ -197,7 +213,8 @@ const Backend = (() => {
 
     async function libraryInfo() {
       if (!libraryFolder) return { status: "browser", name: "" };
-      return { status: (await libraryReady()) ? "ready" : "permission", name: libraryFolder.name };
+      if (!(await libraryReady())) return { status: "permission", name: libraryFolder.name };
+      return { status: (await libraryMissing()) ? "missing" : "ready", name: libraryFolder.name };
     }
 
     /* Makes a folder on the computer the library. Projects and backups already
@@ -209,6 +226,8 @@ const Backend = (() => {
       }
       const copied = [];
       const skipped = [];
+      // A library folder that can't be found is skipped, and what's kept in this browser is copied instead.
+      if (await libraryMissing()) library = browserLibrary;
       if (await libraryReady() && !(await folder.isSameEntry(library))) {
         for (const stem of await projectStems(library)) {
           try {
@@ -277,7 +296,7 @@ const Backend = (() => {
     }
 
     async function projects() {
-      const local = (await libraryReady()) ? await projectStems(library) : [];
+      const local = (await libraryReady()) && !(await libraryMissing()) ? await projectStems(library) : [];
       const cardDir = await cardProjects();
       let card = [];
       if (cardDir) {

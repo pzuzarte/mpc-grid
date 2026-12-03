@@ -150,7 +150,11 @@ function renderLibraryState(info) {
     ready: ["Change library folder", `Library: ${info.name}`, "ok", "Projects are kept as files in this folder."],
   };
   LibraryButton.render($("library"), $("library-state"), info.status, info.name);
-  $("library-state").title = views[info.status][3];
+  if (views[info.status]) $("library-state").title = views[info.status][3];
+  if (info.status === "missing") {
+    $("library-state").textContent = `Library: ${info.name} not found`;
+    $("library-state").title = `The library folder "${info.name}" can't be found. It may have been moved or renamed, or be in Google Drive while Drive isn't running. Click Choose library folder and pick it again.`;
+  }
   state.libraryName = info.status === "ready" ? info.name : "";
 }
 
