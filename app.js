@@ -1994,6 +1994,7 @@ function bindGridEvents() {
 async function initMidi() {
   if (!navigator.requestMIDIAccess) {
     setMidiPill("MIDI needs Google Chrome", "warn");
+    refreshOutputs();
     return;
   }
   try {
@@ -2007,6 +2008,8 @@ async function initMidi() {
       state.sysex = false;
     } catch (error) {
       setMidiPill("MIDI permission denied", "warn");
+      // This computer can still play the kit's sounds.
+      refreshOutputs();
       return;
     }
   }
@@ -2020,24 +2023,62 @@ function setMidiPill(text, kind) {
   pill.className = `pill ${kind || ""}`;
 }
 
-function refreshOutputs() {
-  if (!state.midi) return;
-  const outputs = [...state.midi.outputs.values()];
-  const previous = state.output && state.output.id;
-  $("output").replaceChildren(...outputs.map((o) => new Option(o.name, o.id)));
-  const chosen = outputs.find((o) => o.id === previous)
-    || outputs.find((o) => /mpc/i.test(o.name))
-    || null;
-  state.output = chosen;
-  if (chosen) $("output").value = chosen.id;
-  if (chosen && /mpc/i.test(chosen.name)) {
-    setMidiPill(`MIDI: ${chosen.name}`, "ok");
-  } else if (chosen) {
-    setMidiPill(`MIDI: ${chosen.name}`);
-  } else {
-    setMidiPill("MPC not found. Exit SD Card Access mode.", "warn");
-    if (outputs[0]) $("output").value = "";
+/* The Output menu: each MIDI port, then this computer, playing the Kit tab's samples, and
+   each MPC together with this computer. A choice of this computer is remembered. */
+const OUTPUT_KEY = "mpc-grid-output";
+
+function outputFor(value) {
+  if (value === "kit") return Kit.output();
+  if (value?.startsWith("both:")) {
+    const midi = state.midi?.outputs.get(value.slice(5));
+    return midi ? Kit.output(midi) : null;
   }
+  return state.midi?.outputs.get(value) || null;
+}
+
+function showOutput(output) {
+  if (output?.isKit) setMidiPill(output.midi ? `MIDI: ${output.midi.name} + this computer` : "Sound: this computer", "ok");
+  else if (output) setMidiPill(`MIDI: ${output.name}`, /mpc/i.test(output.name) ? "ok" : "");
+}
+
+function chooseOutput(value) {
+  state.output = outputFor(value);
+  try {
+    if (state.output?.isKit) localStorage.setItem(OUTPUT_KEY, value);
+    else localStorage.removeItem(OUTPUT_KEY);
+  } catch {
+    // It's just not remembered.
+  }
+  showOutput(state.output);
+  if (state.output?.isKit) Kit.preload();
+}
+
+function refreshOutputs() {
+  const outputs = state.midi ? [...state.midi.outputs.values()] : [];
+  const previous = state.output && state.output.id;
+  let saved = null;
+  try { saved = localStorage.getItem(OUTPUT_KEY); } catch { saved = null; }
+  const mpcs = outputs.filter((o) => /mpc/i.test(o.name));
+  $("output").replaceChildren(
+    ...outputs.map((o) => new Option(o.name, o.id)),
+    new Option("This computer (kit sounds)", "kit"),
+    ...mpcs.map((o) => new Option(`${o.name} + this computer`, `both:${o.id}`)),
+  );
+  const values = [...$("output").options].map((option) => option.value);
+  const wanted = [previous, saved].find((value) => value && values.includes(value))
+    || mpcs[0]?.id || null;
+  const chosen = wanted ? outputFor(wanted) : null;
+  state.output = chosen;
+  if (chosen) {
+    $("output").value = wanted;
+    showOutput(chosen);
+    if (chosen.isKit) Kit.preload();
+  } else {
+    // Nothing is picked until the MPC is found or you choose this computer.
+    $("output").value = "";
+    if (state.midi) setMidiPill("MPC not found. Exit SD Card Access mode.", "warn");
+  }
+  if (!state.midi) return;
   // Every input is heard, for recording from any keyboard or the MPC's own pads.
   for (const port of state.midi.inputs.values()) {
     port.onmidimessage = (event) => {
@@ -2682,6 +2723,8 @@ function stop({ fromLink = false } = {}) {
   if (!state.playing) return;
   if (!fromLink) link.announceStop();
   if (sendingClock() && state.output) state.output.send([0xFC]);
+  // Sounds already scheduled on this computer stop with it.
+  if (state.output?.isKit) state.output.silence();
   state.playing = false;
   // After anything already scheduled, so the pads end up back on their own settings.
   restoreLive(new Map(), performance.now() + SCHEDULE_AHEAD_MS + 20);
@@ -2757,12 +2800,7 @@ function bindControls() {
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(renderGrid, 100);
   });
-  $("output").addEventListener("change", (event) => {
-    state.output = state.midi.outputs.get(event.target.value) || null;
-    if (state.output) {
-      setMidiPill(`MIDI: ${state.output.name}`, /mpc/i.test(state.output.name) ? "ok" : "");
-    }
-  });
+  $("output").addEventListener("change", (event) => chooseOutput(event.target.value));
   $("channel").addEventListener("change", (event) => {
     state.channel = Number(event.target.value) - 1;
   });

@@ -21,7 +21,7 @@ const Kit = (() => {
   const MOST_LISTED = 2000;
   const MOST_INDEXED = 30000;
   const MOST_FOUND = 500;
-  const BUFFERS_KEPT = 96;
+  const BUFFERS_KEPT = 200;
   const HISTORY_KEPT = 100;
 
   const kit = {
@@ -290,25 +290,161 @@ const Kit = (() => {
     kit.voices.clear();
   }
 
+  // Where a pad's sound comes from, or null if it has none this page can play.
+  function padSound(pad) {
+    const now = padNow(pad);
+    if (!now.sample) return null;
+    if (now.source) {
+      return { now, key: `new:${now.key}`, name: now.source.name, start: 0, end: 0, read: async () => new Uint8Array(await now.source.arrayBuffer()) };
+    }
+    if (!now.file || isBlank()) return { now, missing: true };
+    const path = state.path;
+    return { now, key: `project:${path}:${now.file}`, name: now.file, start: now.start || 0, end: now.end || 0, read: () => backend.readSample({ path, file: now.file }) };
+  }
+
   async function hearPad(pad) {
     flash(pad);
-    const now = padNow(pad);
-    if (!now.sample) return;
+    const sound = padSound(pad);
+    if (!sound) return;
+    if (sound.missing) {
+      say(`${padName(pad)} plays ${sound.now.sample} on the MPC. Open the project here to hear it from this computer.`);
+      return;
+    }
     try {
-      if (now.source) {
-        const buffer = await bufferFor(`new:${now.key}`, now.source.name, async () => new Uint8Array(await now.source.arrayBuffer()));
-        play(buffer, `pad:${pad}`);
-        return;
-      }
-      if (!now.file || isBlank()) {
-        say(`${padName(pad)} plays ${now.sample} on the MPC. Open the project here to hear it from this computer.`);
-        return;
-      }
-      const path = state.path;
-      const buffer = await bufferFor(`project:${path}:${now.file}`, now.file, () => backend.readSample({ path, file: now.file }));
-      play(buffer, `pad:${pad}`, now.start || 0, now.end || 0);
+      const buffer = await bufferFor(sound.key, sound.name, sound.read);
+      play(buffer, `pad:${pad}`, sound.start, sound.end);
     } catch (error) {
-      say(`Couldn't play ${now.sample}: ${error.message}`, true);
+      say(`Couldn't play ${sound.now.sample}: ${error.message}`, true);
+    }
+  }
+
+  /* ---------- Playing the sequencer through the kit ----------
+     An output for the Output menu that behaves like a MIDI port: note messages play the
+     kit's samples from this computer, timed with the audio clock, and with an MPC it also
+     passes everything on to it. Each pad plays one sound at a time, as on the MPC, and a
+     pad that isn't one shot stops when its note ends. */
+  const ports = new Map();
+  const noteVoices = new Map(); // pad -> { source, gain }
+  const scheduled = new Set();
+
+  const padForNote = (note) => {
+    const found = projectPads().find((item) => item.note === note);
+    if (found) return found.pad;
+    const pad = (note - 36 + 128) % 128;
+    return pad < PAD_COUNT ? pad : -1;
+  };
+
+  // A time from performance.now() as a time on the audio clock.
+  function audioTime(at) {
+    const ctx = audio();
+    if (at === undefined) return ctx.currentTime;
+    return ctx.currentTime + Math.max(0, (at - performance.now()) / 1000);
+  }
+
+  function startVoice(pad, buffer, sound, velocity, when) {
+    const ctx = audio();
+    const settings = original(sound.now.from ?? pad);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const cents = (settings.coarseTune || 0) * 100 + (settings.fineTune || 0);
+    if (cents) source.playbackRate.value = 2 ** (cents / 1200);
+    const gain = ctx.createGain();
+    gain.gain.value = velocity / 127;
+    source.connect(gain).connect(ctx.destination);
+    const previous = noteVoices.get(pad);
+    if (previous) fade(previous, when);
+    const rate = buffer.sampleRate;
+    const from = Math.min(sound.start / rate, buffer.duration);
+    const length = sound.end > sound.start ? (sound.end - sound.start + 1) / rate : undefined;
+    source.start(when, from, length);
+    const voice = { source, gain, oneShot: settings.oneShot !== false };
+    noteVoices.set(pad, voice);
+    scheduled.add(source);
+    source.onended = () => {
+      scheduled.delete(source);
+      if (noteVoices.get(pad) === voice) noteVoices.delete(pad);
+    };
+    if (kit.tab === "kit") window.setTimeout(() => flash(pad), Math.max(0, (when - ctx.currentTime) * 1000));
+  }
+
+  // Ends a sound quickly without a click.
+  function fade(voice, when) {
+    try {
+      voice.gain.gain.setTargetAtTime(0, when, 0.004);
+      voice.source.stop(when + 0.03);
+    } catch {
+      // Already stopped.
+    }
+  }
+
+  function noteOn(note, velocity, at) {
+    const pad = padForNote(note);
+    const sound = pad >= 0 && padSound(pad);
+    if (!sound || sound.missing) return;
+    const kept = kit.buffers.get(sound.key);
+    if (kept) {
+      startVoice(pad, kept, sound, velocity, audioTime(at));
+      return;
+    }
+    // Not loaded yet: it plays if it's ready in time, and is ready for the next time round.
+    bufferFor(sound.key, sound.name, sound.read).then((buffer) => {
+      if (at === undefined || at - performance.now() > -60) startVoice(pad, buffer, sound, velocity, audioTime(at));
+    }).catch(() => {});
+  }
+
+  function noteOff(note, at) {
+    const pad = padForNote(note);
+    const voice = noteVoices.get(pad);
+    if (voice && !voice.oneShot) fade(voice, audioTime(at));
+  }
+
+  function silenceNotes() {
+    for (const source of scheduled) {
+      try { source.stop(); } catch { /* Already stopped. */ }
+    }
+    scheduled.clear();
+    noteVoices.clear();
+  }
+
+  function receive(bytes, at) {
+    const kind = bytes[0] & 0xf0;
+    if (kind === 0x90 && bytes[2] > 0) noteOn(bytes[1], bytes[2], at);
+    else if (kind === 0x80 || kind === 0x90) noteOff(bytes[1], at);
+    else if (kind === 0xb0 && (bytes[1] === 120 || bytes[1] === 123)) silenceNotes();
+  }
+
+  // The output for the Output menu, alone or with a MIDI port to pass everything on to.
+  function output(midi = null) {
+    const key = midi ? midi.id : "";
+    if (!ports.has(key) || ports.get(key).midi !== midi) {
+      ports.set(key, {
+        id: midi ? `both:${midi.id}` : "kit",
+        name: midi ? `${midi.name} + this computer` : "This computer (kit sounds)",
+        isKit: true,
+        midi,
+        send(bytes, at) {
+          if (midi) {
+            if (at === undefined) midi.send(bytes);
+            else midi.send(bytes, at);
+          }
+          receive(bytes, at);
+        },
+        silence: silenceNotes,
+      });
+    }
+    return ports.get(key);
+  }
+
+  // Loads every pad's sound, so the first time through a pattern isn't missing hits.
+  async function preload() {
+    for (let pad = 0; pad < PAD_COUNT; pad += 1) {
+      const sound = padSound(pad);
+      if (!sound || sound.missing || kit.buffers.has(sound.key)) continue;
+      try {
+        await bufferFor(sound.key, sound.name, sound.read);
+      } catch {
+        // It's tried again when the pad plays.
+      }
     }
   }
 
@@ -1032,7 +1168,8 @@ const Kit = (() => {
     silence();
     for (const key of kit.buffers.keys()) if (key.startsWith("project:")) kit.buffers.delete(key);
     if (el("kit-pads")) renderPads();
+    if (state.output?.isKit) preload();
   }
 
-  return { init, projectChanged, isOpen: () => kit.tab === "kit" };
+  return { init, output, preload, projectChanged, isOpen: () => kit.tab === "kit" };
 })();

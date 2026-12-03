@@ -161,6 +161,8 @@ const Xpj = (() => {
         pad, note, sample, file, start, end, filterType: Number.isInteger(filterType) ? filterType : null,
         cutoff: setting(filter?.filterCutoff, 1), resonance: setting(filter?.filterResonance, 0),
         coarseTune: setting(instrument.coarseTune, 0), fineTune: setting(instrument.fineTune, 0),
+        // One shot plays the whole sample; otherwise it stops when the note ends.
+        oneShot: instrument.synthSection?.ampEnvelope?.OneShot?.value0 !== false,
       });
     });
     return rows;

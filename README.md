@@ -74,6 +74,9 @@ Sample from samples on your computer:
   onto a pad, or drop files from the Finder. Click a pad, or use the MPC
   software's keys (Z X C V, A S D F, Q W E R, 1 2 3 4), to hear it.
 - Drag pads onto each other to swap them, or Alt-drag to copy.
+- Choose **This computer (kit sounds)** in the Output menu to hear your patterns
+  played through the kit from your computer, before saving it, even with no MPC
+  connected. **MPC + this computer** plays both.
 - **Save kit as new project** writes a copy of the open project with these pads
   and the new samples in its folder. Then use Copy to card.
 
