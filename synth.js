@@ -37,6 +37,21 @@ const Synth = (() => {
   const CHORDS = {
     Single: [0], Fifth: [0, 7, 12], Minor: [0, 3, 7, 12], Major: [0, 4, 7, 12],
     "Min 7": [0, 3, 7, 10], "Maj 7": [0, 4, 7, 11], "Sus 2": [0, 2, 7, 14], Open: [0, 7, 14, 16],
+    // Added later, at the end, so a kept sound's chord number still means the same chord.
+    "Dom 7": [0, 4, 7, 10], "Min 9": [0, 3, 7, 10, 14], "Maj 9": [0, 4, 7, 11, 14], "Min 11": [0, 3, 7, 10, 14, 17],
+    "Sus 4": [0, 5, 7, 12], Power: [0, 7, 12, 19],
+  };
+  const CHORD_NAMES = Object.keys(CHORDS);
+  const chordIndex = (name) => CHORD_NAMES.indexOf(name);
+  const root = (value, min = 36, max = 72) => setting("root", "Root", min, max, value, { step: 1, unit: "note" });
+  const chord = (name) => setting("chord", "Chord", 0, CHORD_NAMES.length - 1, chordIndex(name), { choices: CHORD_NAMES });
+  const wave = (value = 0) => setting("wave", "Wave", 0, 3, value, { choices: ["Saw", "Square", "Triangle", "Sine"] });
+  const VOWELS = {
+    Ah: [[800, 1], [1150, 0.6], [2900, 0.3]],
+    Eh: [[400, 1], [1700, 0.55], [2600, 0.3]],
+    Ee: [[300, 1], [2200, 0.45], [2950, 0.3]],
+    Oh: [[450, 1], [800, 0.6], [2830, 0.2]],
+    Oo: [[325, 1], [700, 0.5], [2530, 0.15]],
   };
   const WAVES = ["sawtooth", "square", "triangle", "sine"];
 
@@ -155,6 +170,191 @@ const Synth = (() => {
         setting("gusts", "Gusts", 0, 1, 0.5, { hint: "Swells in loudness, like waves or wind" }),
         setting("length", "Length", 2, 16, 8, { unit: "s" }),
         space(0.4),
+      ],
+    },
+    shimmer: {
+      label: "Shimmer", group: "ambient",
+      settings: [
+        root(60, 36, 84), chord("Maj 9"),
+        setting("sparkle", "Sparkle", 0.3, 6, 1.5, { unit: "/s", log: true, hint: "How many bell notes ring out each second" }),
+        setting("bright", "Brightness", 0, 8, 2.5, { hint: "Soft glass to bright bells" }),
+        setting("ring", "Ring", 0.5, 6, 2.5, { unit: "s", log: true, hint: "How long each bell rings" }),
+        setting("high", "Octaves up", 0, 1, 0.35, { hint: "How often a note rings an octave or two higher" }),
+        setting("length", "Length", 2, 16, 7, { unit: "s" }),
+        space(0.75),
+      ],
+    },
+    choir: {
+      label: "Choir", group: "ambient",
+      settings: [
+        root(52, 36, 72), chord("Min 7"),
+        setting("vowel", "Vowel", 0, 4, 0, { choices: Object.keys(VOWELS) }),
+        setting("detune", "Voices", 0, 40, 14, { unit: "cents", hint: "How far apart the singers are" }),
+        setting("breath", "Breath", 0, 1, 0.25),
+        setting("move", "Movement", 0, 1, 0.3, { hint: "How much the vowel drifts" }),
+        setting("attack", "Fade in", 0.05, 4, 1, { unit: "s", log: true }),
+        setting("length", "Length", 1, 14, 6, { unit: "s" }),
+        setting("release", "Fade out", 0.1, 6, 2, { unit: "s", log: true }),
+        space(0.6),
+      ],
+    },
+    swell: {
+      label: "Swell", group: "ambient",
+      settings: [
+        root(48, 33, 72), chord("Sus 2"),
+        setting("tone", "Tone", 0, 1, 0.6, { hint: "From all noise to all notes" }),
+        setting("rise", "Rise", 0.5, 10, 3, { unit: "s", log: true }),
+        setting("bright", "Brightness", 400, 14000, 5000, { unit: "Hz", log: true, hint: "How bright it gets by the end" }),
+        setting("curve", "Curve", 0, 1, 0.6, { hint: "Low rises steadily, high saves it for the end" }),
+        space(0.4),
+      ],
+    },
+    tape: {
+      label: "Tape", group: "ambient",
+      settings: [
+        root(48, 33, 72), chord("Maj 7"), wave(2),
+        setting("wow", "Wow", 0, 60, 18, { unit: "cents", hint: "Slow wobble in pitch, like a worn tape" }),
+        setting("flutter", "Flutter", 0, 1, 0.3, { hint: "Fast wobble in pitch" }),
+        setting("hiss", "Hiss", 0, 1, 0.35),
+        setting("tone", "Tone", 400, 9000, 2200, { unit: "Hz", log: true }),
+        drive(0.35),
+        setting("length", "Length", 1, 14, 6, { unit: "s" }),
+        space(0.35),
+      ],
+    },
+    house: {
+      label: "House", group: "stabs",
+      settings: [
+        root(57), chord("Min 7"), wave(0),
+        setting("detune", "Detune", 0, 30, 8, { unit: "cents" }),
+        setting("cutoff", "Cutoff", 200, 8000, 900, { unit: "Hz", log: true }),
+        setting("env", "Filter env", 0, 1, 0.6, { hint: "How far the filter opens at the start" }),
+        setting("res", "Resonance", 0.5, 20, 4, { log: true }),
+        setting("decay", "Decay", 60, 1500, 260, { unit: "ms", log: true }),
+        space(0.2),
+      ],
+    },
+    organ: {
+      label: "Organ", group: "stabs",
+      settings: [
+        root(60), chord("Min 7"),
+        setting("bright", "Drawbars", 0, 1, 0.6, { hint: "Few harmonics to all of them" }),
+        setting("perc", "Percussion", 0, 1, 0.5, { hint: "The quick ping at the start" }),
+        setting("click", "Key click", 0, 1, 0.3),
+        setting("decay", "Decay", 80, 2500, 400, { unit: "ms", log: true }),
+        drive(0.3), space(0.2),
+      ],
+    },
+    brass: {
+      label: "Brass", group: "stabs",
+      settings: [
+        root(55), chord("Major"),
+        setting("bloom", "Bloom", 10, 300, 60, { unit: "ms", log: true, hint: "How quickly it opens up" }),
+        setting("bright", "Brightness", 600, 9000, 2600, { unit: "Hz", log: true }),
+        setting("scoop", "Scoop", 0, 200, 40, { unit: "cents", hint: "How far it slides up into the note" }),
+        setting("detune", "Detune", 0, 30, 10, { unit: "cents" }),
+        setting("decay", "Decay", 100, 2500, 450, { unit: "ms", log: true }),
+        space(0.3),
+      ],
+    },
+    dub: {
+      label: "Dub", group: "stabs",
+      settings: [
+        root(50), chord("Min 7"), wave(0),
+        setting("cutoff", "Cutoff", 150, 5000, 800, { unit: "Hz", log: true }),
+        setting("res", "Resonance", 0.5, 20, 6, { log: true }),
+        setting("decay", "Decay", 50, 1000, 170, { unit: "ms", log: true }),
+        setting("echo", "Echo time", 60, 900, 375, { unit: "ms", log: true }),
+        setting("feedback", "Echoes", 0, 0.85, 0.55, { hint: "How long the echoes go on" }),
+        space(0.3),
+      ],
+    },
+    orch: {
+      label: "Orch hit", group: "stabs",
+      settings: [
+        root(55), chord("Major"),
+        setting("bright", "Brightness", 800, 12000, 4500, { unit: "Hz", log: true }),
+        setting("body", "Timpani", 0, 1, 0.6, { hint: "The low drum underneath" }),
+        setting("noise", "Attack", 0, 1, 0.4, { hint: "The burst of noise at the start" }),
+        setting("decay", "Decay", 100, 2500, 500, { unit: "ms", log: true }),
+        space(0.5),
+      ],
+    },
+    sub: {
+      label: "Sub", group: "bass",
+      settings: [
+        root(31, 21, 48),
+        setting("harmonics", "Harmonics", 0, 1, 0.3, { hint: "Overtones, so it's heard on small speakers too" }),
+        setting("click", "Click", 0, 1, 0.2),
+        setting("attack", "Attack", 1, 200, 5, { unit: "ms", log: true }),
+        setting("decay", "Length", 200, 6000, 1500, { unit: "ms", log: true }),
+        drive(0.15),
+      ],
+    },
+    eight: {
+      label: "808", group: "bass",
+      settings: [
+        root(33, 21, 48),
+        setting("glide", "Glide", 0, 24, 7, { unit: "st", step: 1, hint: "How far the pitch drops at the start" }),
+        setting("glideTime", "Glide time", 5, 400, 60, { unit: "ms", log: true }),
+        setting("punch", "Punch", 0, 1, 0.4, { hint: "The attack's click" }),
+        setting("decay", "Decay", 200, 6000, 1800, { unit: "ms", log: true }),
+        drive(0.35),
+        setting("tone", "Tone", 200, 12000, 4000, { unit: "Hz", log: true, hint: "Takes the edge off the distortion" }),
+      ],
+    },
+    reese: {
+      label: "Reese", group: "bass",
+      settings: [
+        root(36, 21, 52),
+        setting("detune", "Detune", 2, 60, 18, { unit: "cents", log: true, hint: "How fast the saws phase against each other" }),
+        setting("sub", "Sub", 0, 1, 0.5),
+        setting("cutoff", "Cutoff", 120, 5000, 700, { unit: "Hz", log: true }),
+        setting("move", "Movement", 0, 1, 0.4, { hint: "How far the filter sweeps" }),
+        setting("rate", "Speed", 0.05, 4, 0.3, { unit: "Hz", log: true }),
+        setting("length", "Length", 0.3, 8, 2, { unit: "s", log: true }),
+        setting("width", "Width", 0, 1, 0.3),
+        drive(0.3),
+      ],
+    },
+    acid: {
+      label: "Acid", group: "bass",
+      settings: [
+        root(36, 24, 60),
+        setting("wave", "Wave", 0, 1, 0, { choices: ["Saw", "Square"] }),
+        setting("cutoff", "Cutoff", 80, 3000, 350, { unit: "Hz", log: true }),
+        setting("res", "Resonance", 1, 25, 12, { log: true, hint: "The squelch" }),
+        setting("env", "Env mod", 0, 1, 0.6),
+        setting("fdecay", "Env decay", 40, 1500, 220, { unit: "ms", log: true }),
+        setting("accent", "Accent", 0, 1, 0.3, { hint: "Louder and brighter, as an accented step" }),
+        setting("length", "Note length", 80, 2000, 300, { unit: "ms", log: true }),
+        drive(0.4),
+      ],
+    },
+    wobble: {
+      label: "Wobble", group: "bass",
+      settings: [
+        root(36, 21, 52),
+        setting("rate", "Wobble", 0.5, 12, 3, { unit: "Hz", log: true, hint: "How fast the filter opens and closes" }),
+        setting("depth", "Depth", 0, 1, 0.8),
+        setting("cutoff", "Cutoff", 150, 4000, 900, { unit: "Hz", log: true }),
+        setting("res", "Resonance", 0.5, 15, 5, { log: true }),
+        setting("detune", "Detune", 0, 30, 10, { unit: "cents" }),
+        setting("length", "Length", 0.5, 8, 2, { unit: "s", log: true }),
+        drive(0.45),
+      ],
+    },
+    growl: {
+      label: "Growl", group: "bass",
+      settings: [
+        root(36, 21, 52),
+        setting("ratio", "Ratio", 0.5, 4, 1, { log: true, hint: "Whole numbers sound tuned, others gnarly" }),
+        setting("index", "Growl", 0, 12, 4, { hint: "How much the tone is bent" }),
+        setting("move", "Movement", 0, 1, 0.5),
+        setting("rate", "Speed", 0.2, 10, 2, { unit: "Hz", log: true }),
+        setting("tone", "Tone", 300, 10000, 3000, { unit: "Hz", log: true }),
+        setting("length", "Length", 0.3, 8, 1.5, { unit: "s", log: true }),
+        drive(0.5),
       ],
     },
   };
@@ -299,6 +499,41 @@ const Synth = (() => {
   const T0 = 0.002;
 
   // Each type: how long it lasts, and how to build it.
+  const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+  const chordNotes = (v) => Object.values(CHORDS)[Math.round(v.chord)] || [0];
+  // How long a dub stab's echoes take to die away.
+  const echoTail = (v) => (v.feedback > 0 ? Math.min(12, ms(v.echo) * 1.5 * (Math.log(0.005) / Math.log(v.feedback) + 1)) : 0);
+
+  /* The chord's notes, each played by spread oscillators detuned apart and spread
+     across the stereo field, in each octave given. Gives a gain with them all, and
+     the oscillators as .oscillators, to wobble or bend. */
+  function voices(ctx, v, rand, { wave = "sawtooth", spread = 2, start = 0, end, octaves = [0], each } = {}) {
+    const notes = chordNotes(v);
+    const mix = ctx.createGain();
+    mix.gain.value = 0.6 / Math.sqrt(notes.length * spread * octaves.length);
+    mix.oscillators = [];
+    const detune = v.detune || 0;
+    for (const octave of octaves) {
+      for (const step of notes) {
+        for (let i = 0; i < spread; i += 1) {
+          const osc = ctx.createOscillator();
+          osc.type = wave;
+          osc.frequency.value = hz(v.root + step + octave);
+          const offset = spread === 1 ? 0 : (i / (spread - 1)) * 2 - 1;
+          osc.detune.value = offset * detune + (rand() - 0.5) * detune * 0.3;
+          const pan = ctx.createStereoPanner();
+          pan.pan.value = offset * 0.45 + (rand() - 0.5) * 0.2;
+          if (each) each(osc);
+          osc.connect(pan).connect(mix);
+          osc.start(start);
+          if (end !== undefined) osc.stop(end);
+          mix.oscillators.push(osc);
+        }
+      }
+    }
+    return mix;
+  }
+
   const BUILD = {
     kick: {
       seconds: (v) => ms(v.decay) + 0.05,
@@ -542,6 +777,476 @@ const Synth = (() => {
         env.gain.linearRampToValueAtTime(0, end);
         source.connect(band).connect(gusts).connect(env);
         source.start(0);
+        return env;
+      },
+    },
+    shimmer: {
+      seconds: (v) => v.length + v.ring,
+      build(ctx, v, rand) {
+        const notes = chordNotes(v);
+        const mix = ctx.createGain();
+        mix.gain.value = 0.4;
+        const strikes = Math.max(1, Math.round(v.length * v.sparkle));
+        for (let i = 0; i < strikes; i += 1) {
+          const at = i === 0 ? 0.01 : rand() * v.length;
+          const up = rand() < v.high ? (rand() < 0.5 ? 12 : 24) : 0;
+          const frequency = hz(v.root + notes[Math.floor(rand() * notes.length)] + up);
+          const carrier = ctx.createOscillator();
+          carrier.frequency.value = frequency;
+          const mod = ctx.createOscillator();
+          mod.frequency.value = frequency * 3.5;
+          const depth = ctx.createGain();
+          const peak = Math.max(0.001, v.bright * frequency);
+          depth.gain.setValueAtTime(peak, at);
+          depth.gain.exponentialRampToValueAtTime(peak * 0.01, at + v.ring * 0.7);
+          mod.connect(depth).connect(carrier.frequency);
+          const pan = ctx.createStereoPanner();
+          pan.pan.value = (rand() - 0.5) * 1.4;
+          carrier.connect(hit(ctx, at, v.ring, 0.4 + rand() * 0.6, 0.004)).connect(pan).connect(mix);
+          carrier.start(at);
+          mod.start(at);
+          carrier.stop(at + v.ring + 0.1);
+          mod.stop(at + v.ring + 0.1);
+        }
+        return mix;
+      },
+    },
+    choir: {
+      seconds: (v) => v.length + v.release,
+      build(ctx, v, rand) {
+        const end = v.length + v.release;
+        const singers = voices(ctx, v, rand, { wave: "sawtooth", spread: 3, end });
+        // A gentle vibrato, shared by every singer.
+        const vibrato = ctx.createOscillator();
+        vibrato.frequency.value = 4.5 + rand();
+        const vibratoDepth = ctx.createGain();
+        vibratoDepth.gain.value = 6;
+        vibrato.connect(vibratoDepth);
+        vibrato.start(0);
+        vibrato.stop(end);
+        for (const osc of singers.oscillators) vibratoDepth.connect(osc.detune);
+        const source = ctx.createGain();
+        singers.connect(source);
+        if (v.breath > 0) {
+          const air = noise(ctx, rand, end, 2);
+          const level = ctx.createGain();
+          level.gain.value = v.breath * 0.5;
+          air.connect(level).connect(source);
+          air.start(0);
+        }
+        const formants = ctx.createGain();
+        for (const [frequency, level] of Object.values(VOWELS)[Math.round(v.vowel)] || VOWELS.Ah) {
+          const band = filter(ctx, "bandpass", frequency, 9);
+          if (v.move > 0) lfo(ctx, 0.08 + rand() * 0.2, frequency * v.move * 0.15, band.frequency, 0, end);
+          const gain = ctx.createGain();
+          gain.gain.value = level * 4;
+          source.connect(band).connect(gain).connect(formants);
+        }
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, 0);
+        env.gain.linearRampToValueAtTime(1, v.attack);
+        env.gain.setValueAtTime(1, Math.max(v.attack, v.length));
+        env.gain.exponentialRampToValueAtTime(1e-4, Math.max(v.attack, v.length) + v.release);
+        formants.connect(env);
+        return env;
+      },
+    },
+    swell: {
+      seconds: (v) => v.rise + 0.03,
+      build(ctx, v, rand) {
+        const end = v.rise + 0.03;
+        const low = filter(ctx, "lowpass", 150, 1.2);
+        // The curve bends the rise: steady at 0, held back for the end at 1.
+        const steps = 32;
+        const path = new Float32Array(steps);
+        const level = new Float32Array(steps);
+        for (let i = 0; i < steps; i += 1) {
+          const t = (i / (steps - 1)) ** (1 + v.curve * 3);
+          path[i] = 150 * (v.bright / 150) ** t;
+          level[i] = 0.001 + 0.999 * t;
+        }
+        low.frequency.setValueCurveAtTime(path, 0, v.rise);
+        if (v.tone > 0) {
+          const tones = voices(ctx, v, rand, { wave: "sawtooth", spread: 2, end });
+          const gain = ctx.createGain();
+          gain.gain.value = v.tone;
+          tones.connect(gain).connect(low);
+        }
+        if (v.tone < 1) {
+          const hiss = noise(ctx, rand, end, 2);
+          const gain = ctx.createGain();
+          gain.gain.value = (1 - v.tone) * 0.6;
+          hiss.connect(gain).connect(low);
+          hiss.start(0);
+        }
+        const env = ctx.createGain();
+        env.gain.setValueCurveAtTime(level, 0, v.rise);
+        env.gain.linearRampToValueAtTime(0, v.rise + 0.012);
+        low.connect(env);
+        return env;
+      },
+    },
+    tape: {
+      seconds: (v) => v.length + 1.5,
+      build(ctx, v, rand) {
+        const end = v.length + 1.5;
+        const notes = voices(ctx, v, rand, { wave: WAVES[Math.round(v.wave)], spread: 2, end });
+        const wobbles = [[0.35 + rand() * 0.5, v.wow], [6 + rand() * 3, v.flutter * 10]];
+        for (const [rate, depth] of wobbles) {
+          if (depth <= 0) continue;
+          const osc = ctx.createOscillator();
+          osc.frequency.value = rate;
+          const gain = ctx.createGain();
+          gain.gain.value = depth;
+          osc.connect(gain);
+          for (const voice of notes.oscillators) gain.connect(voice.detune);
+          osc.start(0);
+          osc.stop(end);
+        }
+        const mix = ctx.createGain();
+        notes.connect(filter(ctx, "lowpass", v.tone, 0.6)).connect(saturate(ctx, v.drive)).connect(mix);
+        if (v.hiss > 0) {
+          const hiss = noise(ctx, rand, end, 2);
+          const gain = ctx.createGain();
+          gain.gain.value = v.hiss * 0.12;
+          hiss.connect(filter(ctx, "highpass", 2500, 0.7)).connect(gain).connect(mix);
+          hiss.start(0);
+        }
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, 0);
+        env.gain.linearRampToValueAtTime(1, 0.3);
+        env.gain.setValueAtTime(1, v.length);
+        env.gain.exponentialRampToValueAtTime(1e-4, end);
+        mix.connect(env);
+        return env;
+      },
+    },
+    house: {
+      seconds: (v) => ms(v.decay) + 0.05,
+      build(ctx, v, rand) {
+        const end = ms(v.decay) + 0.05;
+        const notes = voices(ctx, v, rand, { wave: WAVES[Math.round(v.wave)], spread: 2, start: T0, end });
+        const low = filter(ctx, "lowpass", v.cutoff, v.res);
+        const top = Math.min(18000, v.cutoff * 2 ** (v.env * 5));
+        low.frequency.setValueAtTime(top, T0);
+        low.frequency.exponentialRampToValueAtTime(v.cutoff, T0 + ms(v.decay) * 0.5);
+        const env = hit(ctx, T0, ms(v.decay), 1, 0.002);
+        notes.connect(low).connect(env);
+        return env;
+      },
+    },
+    organ: {
+      seconds: (v) => ms(v.decay) + 0.05,
+      build(ctx, v, rand) {
+        const end = ms(v.decay) + 0.05;
+        const b = v.bright;
+        const bars = [[0.5, 0.6], [1, 1], [2, b], [3, b * 0.8], [4, b * 0.6], [6, b * b * 0.5], [8, b * b * 0.4]];
+        const mix = ctx.createGain();
+        const notes = chordNotes(v);
+        mix.gain.value = 0.5 / Math.sqrt(notes.length * 3);
+        for (const step of notes) {
+          const frequency = hz(v.root + step);
+          for (const [ratio, level] of bars) {
+            if (level <= 0.01 || frequency * ratio > RATE / 2.2) continue;
+            const osc = ctx.createOscillator();
+            osc.frequency.value = frequency * ratio * (1 + (rand() - 0.5) * 0.001);
+            const gain = ctx.createGain();
+            gain.gain.value = level;
+            osc.connect(gain).connect(mix);
+            osc.start(T0);
+            osc.stop(end);
+          }
+          if (v.perc > 0) {
+            const ping = ctx.createOscillator();
+            ping.frequency.value = frequency * 3;
+            ping.connect(hit(ctx, T0, 0.12, v.perc * 1.2)).connect(mix);
+            ping.start(T0);
+            ping.stop(end);
+          }
+        }
+        if (v.click > 0) {
+          const click = noise(ctx, rand, 0.02);
+          click.connect(filter(ctx, "bandpass", 2500, 1.5)).connect(hit(ctx, T0, 0.006, v.click * 1.5)).connect(mix);
+          click.start(T0);
+        }
+        const env = hit(ctx, T0, ms(v.decay), 1, 0.003);
+        mix.connect(saturate(ctx, v.drive)).connect(env);
+        return env;
+      },
+    },
+    brass: {
+      seconds: (v) => ms(v.bloom) + ms(v.decay) + 0.05,
+      build(ctx, v, rand) {
+        const end = ms(v.bloom) + ms(v.decay) + 0.05;
+        const notes = voices(ctx, v, rand, {
+          wave: "sawtooth", spread: 2, start: T0, end,
+          each(osc) {
+            const settled = osc.detune.value;
+            osc.detune.setValueAtTime(settled - v.scoop, T0);
+            osc.detune.linearRampToValueAtTime(settled, T0 + 0.07);
+          },
+        });
+        const low = filter(ctx, "lowpass", 200, 1.5);
+        low.frequency.setValueAtTime(200, T0);
+        low.frequency.exponentialRampToValueAtTime(v.bright, T0 + ms(v.bloom));
+        low.frequency.exponentialRampToValueAtTime(Math.max(200, v.bright * 0.4), T0 + ms(v.bloom) + ms(v.decay));
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, T0);
+        env.gain.linearRampToValueAtTime(1, T0 + Math.min(0.03, ms(v.bloom)));
+        env.gain.setValueAtTime(1, T0 + ms(v.bloom));
+        env.gain.exponentialRampToValueAtTime(1e-4, T0 + ms(v.bloom) + ms(v.decay));
+        notes.connect(low).connect(env);
+        return env;
+      },
+    },
+    dub: {
+      seconds: (v) => ms(v.decay) + echoTail(v) + 0.05,
+      build(ctx, v, rand) {
+        const end = ms(v.decay) + 0.05;
+        const notes = voices(ctx, v, rand, { wave: WAVES[Math.round(v.wave)], spread: 1, start: T0, end });
+        const low = filter(ctx, "lowpass", v.cutoff, v.res);
+        const stab = hit(ctx, T0, ms(v.decay), 1, 0.002);
+        notes.connect(low).connect(stab);
+        const out = ctx.createGain();
+        stab.connect(out);
+        if (v.feedback > 0) {
+          // Echoes on each side, slightly apart, each darker than the last.
+          for (const [side, stretch] of [[-0.7, 1], [0.7, 1.5]]) {
+            const delay = ctx.createDelay(2);
+            delay.delayTime.value = ms(v.echo) * stretch;
+            const loop = ctx.createGain();
+            loop.gain.value = v.feedback;
+            const dark = filter(ctx, "lowpass", 2400, 0.5);
+            stab.connect(delay);
+            delay.connect(dark).connect(loop).connect(delay);
+            const pan = ctx.createStereoPanner();
+            pan.pan.value = side;
+            const wet = ctx.createGain();
+            wet.gain.value = 0.6;
+            dark.connect(wet).connect(pan).connect(out);
+          }
+        }
+        return out;
+      },
+    },
+    orch: {
+      seconds: (v) => ms(v.decay) + 0.05,
+      build(ctx, v, rand) {
+        const end = ms(v.decay) + 0.05;
+        const mix = ctx.createGain();
+        const section = voices(ctx, v, rand, { wave: "sawtooth", spread: 3, octaves: [0, 12, -12], start: T0, end });
+        const low = filter(ctx, "lowpass", v.bright, 0.8);
+        low.frequency.setValueAtTime(Math.min(18000, v.bright * 2), T0);
+        low.frequency.exponentialRampToValueAtTime(v.bright * 0.5, T0 + ms(v.decay));
+        section.connect(low).connect(mix);
+        if (v.body > 0) {
+          const drum = ctx.createOscillator();
+          drum.frequency.setValueAtTime(hz(v.root - 24) * 1.6, T0);
+          drum.frequency.exponentialRampToValueAtTime(hz(v.root - 24), T0 + 0.08);
+          drum.connect(hit(ctx, T0, ms(v.decay) * 0.8, v.body * 1.4)).connect(mix);
+          drum.start(T0);
+          drum.stop(end);
+        }
+        if (v.noise > 0) {
+          const burst = noise(ctx, rand, 0.15, 2);
+          burst.connect(filter(ctx, "bandpass", 1800, 0.8)).connect(hit(ctx, T0, 0.09, v.noise * 1.2)).connect(mix);
+          burst.start(T0);
+        }
+        const env = hit(ctx, T0, ms(v.decay), 1, 0.002);
+        mix.connect(env);
+        return env;
+      },
+    },
+    sub: {
+      seconds: (v) => ms(v.attack) + ms(v.decay) + 0.02,
+      build(ctx, v, rand) {
+        const end = ms(v.attack) + ms(v.decay) + 0.02;
+        const frequency = hz(v.root);
+        const mix = ctx.createGain();
+        for (const [ratio, level] of [[1, 1], [2, v.harmonics * 0.35], [3, v.harmonics * 0.15]]) {
+          if (level <= 0) continue;
+          const osc = ctx.createOscillator();
+          osc.frequency.value = frequency * ratio;
+          const gain = ctx.createGain();
+          gain.gain.value = level;
+          osc.connect(gain).connect(mix);
+          osc.start(T0);
+          osc.stop(end);
+        }
+        if (v.click > 0) {
+          const click = ctx.createOscillator();
+          click.frequency.setValueAtTime(frequency * 8, T0);
+          click.frequency.exponentialRampToValueAtTime(frequency * 2, T0 + 0.015);
+          click.connect(hit(ctx, T0, 0.02, v.click * 0.8)).connect(mix);
+          click.start(T0);
+          click.stop(T0 + 0.05);
+        }
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, T0);
+        env.gain.linearRampToValueAtTime(1, T0 + ms(v.attack));
+        env.gain.exponentialRampToValueAtTime(1e-4, T0 + ms(v.attack) + ms(v.decay));
+        mix.connect(saturate(ctx, v.drive + v.harmonics * 0.2)).connect(env);
+        return env;
+      },
+    },
+    eight: {
+      seconds: (v) => ms(v.decay) + 0.05,
+      build(ctx, v, rand) {
+        const end = ms(v.decay) + 0.05;
+        const osc = ctx.createOscillator();
+        osc.frequency.setValueAtTime(hz(v.root + v.glide), T0);
+        osc.frequency.exponentialRampToValueAtTime(hz(v.root), T0 + ms(v.glideTime));
+        osc.start(T0);
+        osc.stop(end);
+        const mix = ctx.createGain();
+        osc.connect(hit(ctx, T0, ms(v.decay), 1, 0.002)).connect(mix);
+        if (v.punch > 0) {
+          const click = noise(ctx, rand, 0.02);
+          click.connect(filter(ctx, "bandpass", 1500, 0.8)).connect(hit(ctx, T0, 0.01, v.punch * 0.8)).connect(mix);
+          click.start(T0);
+        }
+        const tone = filter(ctx, "lowpass", v.tone, 0.7);
+        mix.connect(saturate(ctx, v.drive)).connect(tone);
+        return tone;
+      },
+    },
+    reese: {
+      seconds: (v) => v.length + 0.2,
+      build(ctx, v, rand) {
+        const end = v.length + 0.2;
+        const frequency = hz(v.root);
+        const saws = ctx.createGain();
+        saws.gain.value = 0.35;
+        for (const [offset, side] of [[-1, -1], [-0.35, 1], [0.35, -1], [1, 1]]) {
+          const osc = ctx.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.value = frequency;
+          osc.detune.value = offset * v.detune + (rand() - 0.5) * 2;
+          const pan = ctx.createStereoPanner();
+          pan.pan.value = side * v.width * 0.6;
+          osc.connect(pan).connect(saws);
+          osc.start(0);
+          osc.stop(end);
+        }
+        const low = filter(ctx, "lowpass", v.cutoff, 1.2);
+        if (v.move > 0) lfo(ctx, v.rate * (0.9 + rand() * 0.2), v.cutoff * v.move * 0.8, low.frequency, 0, end);
+        const mix = ctx.createGain();
+        saws.connect(low).connect(saturate(ctx, v.drive)).connect(mix);
+        if (v.sub > 0) {
+          const sub = ctx.createOscillator();
+          sub.frequency.value = frequency / 2 < 25 ? frequency : frequency / 2;
+          const gain = ctx.createGain();
+          gain.gain.value = v.sub * 0.7;
+          sub.connect(gain).connect(mix);
+          sub.start(0);
+          sub.stop(end);
+        }
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, 0);
+        env.gain.linearRampToValueAtTime(1, 0.01);
+        env.gain.setValueAtTime(1, v.length);
+        env.gain.linearRampToValueAtTime(0, v.length + 0.15);
+        mix.connect(env);
+        return env;
+      },
+    },
+    acid: {
+      seconds: (v) => ms(v.length) + 0.06,
+      build(ctx, v, rand) {
+        const end = ms(v.length) + 0.06;
+        const osc = ctx.createOscillator();
+        osc.type = Math.round(v.wave) ? "square" : "sawtooth";
+        osc.frequency.value = hz(v.root);
+        osc.start(T0);
+        osc.stop(end);
+        const low = filter(ctx, "lowpass", v.cutoff, v.res);
+        const amount = Math.min(1, v.env + v.accent * 0.4);
+        low.frequency.setValueAtTime(Math.min(16000, v.cutoff * 2 ** (amount * 5)), T0);
+        low.frequency.exponentialRampToValueAtTime(v.cutoff, T0 + ms(v.fdecay) * (1 - v.accent * 0.5));
+        const env = ctx.createGain();
+        const level = 0.75 + v.accent * 0.25;
+        env.gain.setValueAtTime(0, T0);
+        env.gain.linearRampToValueAtTime(level, T0 + 0.003);
+        env.gain.setValueAtTime(level, T0 + ms(v.length));
+        env.gain.linearRampToValueAtTime(0, T0 + ms(v.length) + 0.03);
+        osc.connect(low).connect(saturate(ctx, v.drive)).connect(env);
+        return env;
+      },
+    },
+    wobble: {
+      seconds: (v) => v.length + 0.1,
+      build(ctx, v, rand) {
+        const end = v.length + 0.1;
+        const frequency = hz(v.root);
+        const mix = ctx.createGain();
+        mix.gain.value = 0.4;
+        for (const offset of [-1, 1]) {
+          const osc = ctx.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.value = frequency;
+          osc.detune.value = offset * v.detune;
+          osc.connect(mix);
+          osc.start(0);
+          osc.stop(end);
+        }
+        const square = ctx.createOscillator();
+        square.type = "square";
+        square.frequency.value = frequency / 2 < 25 ? frequency : frequency / 2;
+        square.connect(mix);
+        square.start(0);
+        square.stop(end);
+        const low = filter(ctx, "lowpass", v.cutoff, v.res);
+        // The wobble starts closed, as a bass wobble does.
+        const wob = ctx.createOscillator();
+        wob.frequency.value = v.rate;
+        const depth = ctx.createGain();
+        depth.gain.value = v.cutoff * v.depth * 0.9;
+        wob.connect(depth).connect(low.frequency);
+        wob.start(0, 0.75 / v.rate);
+        wob.stop(end);
+        const sub = ctx.createOscillator();
+        sub.frequency.value = frequency / 2 < 25 ? frequency : frequency / 2;
+        const subLevel = ctx.createGain();
+        subLevel.gain.value = 0.5;
+        sub.connect(subLevel);
+        sub.start(0);
+        sub.stop(end);
+        const out = ctx.createGain();
+        mix.connect(low).connect(saturate(ctx, v.drive)).connect(out);
+        subLevel.connect(out);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, 0);
+        env.gain.linearRampToValueAtTime(1, 0.008);
+        env.gain.setValueAtTime(1, v.length);
+        env.gain.linearRampToValueAtTime(0, v.length + 0.08);
+        out.connect(env);
+        return env;
+      },
+    },
+    growl: {
+      seconds: (v) => v.length + 0.1,
+      build(ctx, v, rand) {
+        const end = v.length + 0.1;
+        const frequency = hz(v.root);
+        const carrier = ctx.createOscillator();
+        carrier.frequency.value = frequency;
+        const mod = ctx.createOscillator();
+        mod.frequency.value = frequency * v.ratio;
+        const depth = ctx.createGain();
+        depth.gain.value = v.index * frequency * v.ratio * (1 - v.move * 0.5);
+        if (v.move > 0) lfo(ctx, v.rate, v.index * frequency * v.ratio * v.move * 0.5, depth.gain, 0, end);
+        mod.connect(depth).connect(carrier.frequency);
+        carrier.start(0);
+        mod.start(0);
+        carrier.stop(end);
+        mod.stop(end);
+        const tone = filter(ctx, "lowpass", v.tone, 0.9);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, 0);
+        env.gain.linearRampToValueAtTime(1, 0.006);
+        env.gain.setValueAtTime(1, v.length);
+        env.gain.linearRampToValueAtTime(0, v.length + 0.08);
+        carrier.connect(saturate(ctx, v.drive)).connect(tone).connect(env);
         return env;
       },
     },

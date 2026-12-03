@@ -226,10 +226,7 @@
       <div class="spacer"></div>
       <button id="snd-undo" type="button" data-icon="undo" title="Back to the sound before (Cmd+Z)">Undo</button>
     </div>
-    <div class="snd-types">
-      <span class="group-label">Drums</span><div id="snd-types-drums" class="snd-type-row"></div>
-      <span class="group-label">Ambient</span><div id="snd-types-ambient" class="snd-type-row"></div>
-    </div>
+    <div id="snd-types" class="snd-types"></div>
     <div id="snd-controls" class="snd-controls"></div>
     <div id="snd-wave-box" class="snd-wave-box">
       <canvas id="snd-wave" class="snd-wave" title="Click to hear it (Enter)"></canvas>
@@ -404,7 +401,7 @@
     <h3>Make your own sounds</h3>
     <p>The <b>Sounds</b> tab makes drum hits and ambient sounds from scratch, in this browser. Open it straight away with <code>#sounds</code> at the end of the page's address.</p>
     <ol>
-      <li>Pick a type: Kick, Snare, Clap, Hat, Tom, Block or Metal for drums, or Pad, Drone or Texture for longer ambient sounds. Move its sliders, and the sound is made again and played. Hover over a slider's name to see what it does. Click the picture of the sound, or press <kbd>Enter</kbd>, to hear it again.</li>
+      <li>Pick a type. <b>Drums</b>: Kick, Snare, Clap, Hat, Tom, Block and Metal. <b>Bass</b>, deep single notes: Sub (a pure low tone), 808 (with a pitch drop and distortion), Reese (detuned saws phasing), Acid (a squelchy filtered note), Wobble (a filter opening and closing) and Growl (an FM bass). <b>Stabs</b>, short chords: House (a filtered synth chord), Organ, Brass, Dub (with echoes) and Orch hit. <b>Ambient</b>, longer sounds: Pad, Drone, Texture, Shimmer (bells ringing out), Choir (sung vowels), Swell (a rise that cuts off, for builds) and Tape (a worn, wobbly chord with hiss). Move its sliders, and the sound is made again and played. Hover over a slider's name to see what it does. Click the picture of the sound, or press <kbd>Enter</kbd>, to hear it again.</li>
       <li>Each sound has a <b>seed</b>, which makes its random parts. The same type, settings and seed always make the same sound. <b>New seed</b> keeps the settings and gives a slightly different take, <b>Random</b> tries random settings, and <b>Reset</b> puts the settings back. Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) goes back to the sound before.</li>
       <li><b>Make variations</b> makes 8 sounds near the current one, on the pads at the right. <b>How different</b> sets how far they may stray. Click one, or press <kbd>1</kbd>-<kbd>8</kbd>, to hear it and carry on from it, then make variations of that, and so on.</li>
       <li><b>Keep</b> adds the sound to Kept sounds, with a name. Click a kept sound to make it again. Star your favourites, tag them, and filter the list with the tags or the search box. Kept sounds are remembered in this browser.</li>
@@ -493,9 +490,9 @@
 <script src="samples.js?v=202612021200"></script>
 <script src="kit.js?v=202612031500"></script>
 <script src="library-tags.js?v=202612031200"></script>
-<script src="synth.js?v=202612031200"></script>
-<script src="sounds.js?v=202612031500"></script>
-<script src="app.js?v=202612031500"></script>
+<script src="synth.js?v=202612031900"></script>
+<script src="sounds.js?v=202612031900"></script>
+<script src="app.js?v=202612032000"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

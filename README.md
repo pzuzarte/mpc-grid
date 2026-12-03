@@ -88,8 +88,8 @@ WAVs at 44.1 kHz are copied as they are, and other audio is converted to 24-bit
 ## Making sounds
 
 The **Sounds** tab (or `#sounds`) makes drum hits (kick, snare, clap, hat, tom,
-block, metal) and ambient sounds (pad, drone, texture) from scratch in the
-browser. Each sound is a type, its slider settings and a seed, so the same three
+block, metal), deep basses (sub, 808, reese, acid, wobble, growl), stabs (house, organ, brass, dub, orch hit) and ambient sounds (pad,
+drone, texture, shimmer, choir, swell, tape) from scratch in the browser. Each sound is a type, its slider settings and a seed, so the same three
 always make the same sound.
 
 - **Make variations** makes 8 sounds near the current one; **How different** sets

@@ -15,7 +15,7 @@ test("the same seed gives the same random numbers", () => {
 
 test("every type has settings that start inside their range", () => {
   for (const [type, info] of Object.entries(Synth.TYPES)) {
-    assert.ok(["drums", "ambient"].includes(info.group), type);
+    assert.ok(["drums", "bass", "stabs", "ambient"].includes(info.group), type);
     for (const item of info.settings) {
       assert.ok(item.value >= item.min && item.value <= item.max, `${type} ${item.key}`);
       if (!item.choices) assert.ok(Math.abs(Synth.fromUnit(item, Synth.toUnit(item, item.value)) - item.value) <= (item.step || item.value * 0.002), `${type} ${item.key}`);

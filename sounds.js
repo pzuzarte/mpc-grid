@@ -363,17 +363,23 @@ const Sounds = (() => {
     el("snd-wave-box").classList.toggle("busy", busy);
   }
 
+  const GROUPS = [["drums", "Drums"], ["bass", "Bass"], ["stabs", "Stabs"], ["ambient", "Ambient"]];
+
   function renderTypes() {
-    for (const group of ["drums", "ambient"]) {
-      const row = el(`snd-types-${group}`);
-      row.replaceChildren(...Object.entries(Synth.TYPES).filter(([, type]) => type.group === group).map(([key, type]) => {
+    const items = [];
+    for (const [group, title] of GROUPS) {
+      const row = make("div", "snd-type-row");
+      for (const [key, type] of Object.entries(Synth.TYPES)) {
+        if (type.group !== group) continue;
         const button = make("button", "snd-type", type.label);
         button.type = "button";
         button.setAttribute("aria-pressed", String(key === snd.current.type));
         button.addEventListener("click", () => setType(key));
-        return button;
-      }));
+        row.append(button);
+      }
+      items.push(make("span", "group-label", title), row);
     }
+    el("snd-types").replaceChildren(...items);
   }
 
   function renderControls() {
