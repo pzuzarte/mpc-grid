@@ -63,6 +63,23 @@ The MPC only makes sound if the loaded project has samples on the pads you use.
   shows fewer bars at a time with arrows to move between them, and follows the
   playhead during playback.
 
+## Building drum kits
+
+The **Kit** tab (or `#kit` at the end of the address) builds a kit for the MPC
+Sample from samples on your computer:
+
+- Choose your samples folder, then browse it, search it and hear samples with the
+  arrow keys.
+- The pads are laid out as on the MPC, in banks A-H. Press Enter or drag a sample
+  onto a pad, or drop files from the Finder. Click a pad, or use the MPC
+  software's keys (Z X C V, A S D F, Q W E R, 1 2 3 4), to hear it.
+- Drag pads onto each other to swap them, or Alt-drag to copy.
+- **Save kit as new project** writes a copy of the open project with these pads
+  and the new samples in its folder. Then use Copy to card.
+
+WAVs at 44.1 kHz are copied as they are, and other audio is converted to 24-bit
+44.1 kHz WAV. Kits saved this way haven't been tested on the hardware yet.
+
 ## Playing with S-1 Grid
 
 With [S-1 Grid](https://pzuzarte.github.io/s1-grid/) open in the same browser, Play,

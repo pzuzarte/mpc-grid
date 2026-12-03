@@ -340,6 +340,7 @@ async function loadView(view) {
   $("live-pan").value = Math.round(track().pan * 127);
   $("save-name").value = isBlank() ? "" : nextSaveName(state.projectName);
   renderAll();
+  Kit.projectChanged();
 }
 
 function nextSaveName(name) {
@@ -2874,6 +2875,7 @@ function missingBrowserFeatures() {
 
 async function start() {
   bindControls();
+  Kit.init().catch((error) => setStatus(error.message, true));
   bindGridEvents();
   setTheme(document.documentElement.dataset.theme === "light");
   bindNoteEditor();

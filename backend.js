@@ -116,7 +116,7 @@ const Backend = (() => {
 
   /* Writes bytes as a new project with a copy of its sample folder. The .xpj goes
      last, so a project that appears is complete. Refuses to overwrite anything. */
-  async function writeNewProject(sourceDir, sourceStem, bytes, destDir, stem) {
+  async function writeNewProject(sourceDir, sourceStem, bytes, destDir, stem, files = []) {
     if (await exists(destDir, xpjName(stem)) || await exists(destDir, dataName(stem))) {
       throw new XpjLib.XpjError(`A project called "${stem}" already exists there.`);
     }
@@ -124,6 +124,13 @@ const Backend = (() => {
       const destData = await destDir.getDirectoryHandle(dataName(stem), { create: true });
       const sourceData = await childDir(sourceDir, dataName(sourceStem));
       if (sourceData) await copyFolder(sourceData, destData);
+      // New samples, such as a kit's.
+      for (const file of files) {
+        const written = await writeBytes(destData, file.name, file.bytes);
+        if (!sameBytes(await readBytes(written), file.bytes)) {
+          throw new XpjLib.XpjError(`Read-back check failed for ${file.name}; nothing was saved.`);
+        }
+      }
       const handle = await writeBytes(destDir, xpjName(stem), bytes);
       if (!sameBytes(await readBytes(handle), bytes)) {
         throw new XpjLib.XpjError("Read-back check failed; nothing was saved.");
@@ -370,7 +377,53 @@ const Backend = (() => {
       return { path: `library:${stem}`, name: stem, updated, view: XpjLib.view(project) };
     }
 
-    async function save({ path, name, edits }) {
+    /* A kit's new samples get names not already used in the project's folder, unless
+       the same file is there already. Pads are pointed at the names used. */
+    async function kitFiles(stem, kit) {
+      const data = await childDir(library, dataName(stem));
+      const taken = new Map();
+      if (data) for (const name of await entryNames(data)) taken.set(name.toLowerCase(), name);
+      const files = [];
+      for (const file of kit.files || []) {
+        let name = file.name;
+        const dot = name.lastIndexOf(".");
+        const base = dot > 0 ? name.slice(0, dot) : name;
+        const ext = dot > 0 ? name.slice(dot) : "";
+        for (let n = 2; ; n += 1) {
+          const existing = taken.get(name.toLowerCase());
+          if (!existing) {
+            files.push({ name, bytes: file.bytes });
+            taken.set(name.toLowerCase(), name);
+            break;
+          }
+          const handle = data && await childFile(data, existing);
+          if (handle && sameBytes(await readBytes(handle), file.bytes)) {
+            name = existing;
+            break;
+          }
+          name = `${base}-${n}${ext}`;
+        }
+        if (name !== file.name) {
+          const stemOf = name.slice(0, name.length - ext.length);
+          for (const pad of kit.pads) {
+            if (pad.sample?.file === file.name) pad.sample = { ...pad.sample, file: name, name: stemOf };
+          }
+        }
+      }
+      return files;
+    }
+
+    // The bytes of a sample in a library project's folder.
+    async function readSample({ path, file }) {
+      await ensureLibrary();
+      const { stem } = splitPath(path);
+      const data = await childDir(library, dataName(stem));
+      const handle = data && file && !/[\\/]/.test(file) && await childFile(data, file);
+      if (!handle) throw new XpjLib.XpjError(`${file || "That sample"} isn't in the project's folder.`);
+      return readBytes(handle);
+    }
+
+    async function save({ path, name, edits, kit }) {
       await ensureLibrary();
       const { place, stem } = splitPath(path);
       if (place !== "library") throw new XpjLib.XpjError("Only library projects can be saved.");
@@ -379,9 +432,11 @@ const Backend = (() => {
       if (!file) throw new XpjLib.XpjError("That project is no longer available.");
       const project = await XpjLib.parse(await readBytes(file));
       XpjLib.applyEdits(project, edits || []);
+      const files = kit ? await kitFiles(stem, kit) : [];
+      if (kit) XpjLib.setKit(project, kit);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
-      await writeNewProject(library, stem, bytes, library, newStem);
+      await writeNewProject(library, stem, bytes, library, newStem, files);
       await kv.remove(`draft:${stem}`);
       return { path: `library:${newStem}`, name: newStem };
     }
@@ -510,6 +565,7 @@ const Backend = (() => {
       projects,
       open,
       save,
+      readSample,
       copyToCard,
       saveToCard,
       saveInPlace,

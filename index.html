@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Grid</title>
-<link rel="stylesheet" href="style.css?v=202611251200">
+<link rel="stylesheet" href="style.css?v=202612021300">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("mpc-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -48,6 +48,10 @@
 </header>
 
 <section class="bar name-bar" aria-label="This project">
+  <nav class="view-tabs" role="tablist" aria-label="Views">
+    <button id="tab-seq" type="button" role="tab" aria-selected="true" title="The step sequencer">Sequencer</button>
+    <button id="tab-kit" type="button" role="tab" aria-selected="false" title="Build a drum kit: browse samples on this computer, put them on the pads, and save the kit for the MPC">Kit</button>
+  </nav>
   <span class="group-label">Project</span>
   <strong id="pattern-name" class="pattern-name untitled">No project</strong>
   <button id="project-save" class="primary" type="button" title="Save your changes into this project (Cmd+S): on the card when it's there and connected, otherwise in your library, keeping a backup" data-icon="save">Save</button>
@@ -57,7 +61,7 @@
   <button id="library" type="button" data-icon="folder">Choose library folder</button>
 </section>
 
-<section class="bar slots-bar" aria-label="Sequences">
+<section class="bar slots-bar seq-only" aria-label="Sequences">
   <span class="group-label">Sequence</span>
   <div id="slots" class="slots"></div>
   <label title="The name of the sequence you're on. Song Grid shows it, and Save keeps it in the project, where the MPC shows it too.">Name
@@ -70,7 +74,7 @@
   <button id="clear" type="button" data-icon="clear">Clear</button>
 </section>
 
-<section class="bar transport" aria-label="Transport and pattern settings">
+<section class="bar transport seq-only" aria-label="Transport and pattern settings">
   <button id="play" class="primary" type="button" data-icon="auto">Play</button>
   <button id="stop-all" type="button" title="Stops playback and silences any stuck notes" data-icon="panic">Panic</button>
   <label title="Sets playback speed from the laptop. It is not saved to the project.">BPM
@@ -110,7 +114,7 @@
   </label>
 </section>
 
-<section class="bar tools" aria-label="Pattern tools">
+<section class="bar tools seq-only" aria-label="Pattern tools">
   <div class="button-pair">
     <button id="shift-left" type="button" title="Move every note on this track one step earlier, wrapping around" aria-label="Move earlier" data-icon="shift-left">Shift &lt;</button>
     <button id="shift-right" type="button" title="Move every note on this track one step later, wrapping around" aria-label="Move later" data-icon="shift-right">Shift &gt;</button>
@@ -144,8 +148,8 @@
   </div>
 </section>
 
-<div class="grid-title-row"><button id="grid-title" class="grid-title" type="button" title="Click to name this pattern"></button></div>
-<div class="grid-nav">
+<div class="grid-title-row seq-only"><button id="grid-title" class="grid-title" type="button" title="Click to name this pattern"></button></div>
+<div class="grid-nav seq-only">
   <nav id="banks" class="banks" aria-label="Pad banks"></nav>
   <div id="pager" class="pager" hidden>
     <button id="page-prev" type="button" aria-label="Previous bars">&lsaquo;</button>
@@ -154,12 +158,12 @@
   </div>
 </div>
 
-<main id="grid-wrap" class="grid-wrap">
+<main id="grid-wrap" class="grid-wrap seq-only">
   <div id="grid" class="grid"></div>
   <div id="playhead" class="playhead" hidden></div>
 </main>
 
-<section id="lane" class="lane" aria-label="Knob lanes" hidden>
+<section id="lane" class="lane seq-only" aria-label="Knob lanes" hidden>
   <div class="lane-head">
     <p class="lane-help">Drag to draw, Alt-drag to erase. Where nothing is drawn, the knob is at the pad's own setting. Save keeps them in the project.</p>
     <label class="lane-live" title="With the StemLoop mod loaded on the MPC, the pads' knobs move live as the lanes play and as you draw. Without it, the MPC plays the lanes once the project is saved.">
@@ -167,6 +171,50 @@
   </div>
   <div id="lane-rows" class="lane-rows"></div>
 </section>
+
+<section id="kit" class="kit kit-only" aria-label="Kit builder">
+  <div class="kit-panel kit-browser">
+    <div class="kit-head">
+      <h2>Samples</h2>
+      <span id="kit-folder-name" class="pill">No folder</span>
+      <div class="spacer"></div>
+      <button id="kit-folder" type="button" data-icon="folder">Choose samples folder</button>
+    </div>
+    <div class="kit-find">
+      <nav id="kit-crumbs" class="kit-crumbs" aria-label="Folder"></nav>
+      <input id="kit-search" type="search" placeholder="Search all samples" spellcheck="false" autocomplete="off" aria-label="Search samples">
+    </div>
+    <div id="kit-files" class="kit-files" role="listbox" tabindex="0" aria-label="Samples"></div>
+    <div class="kit-foot">
+      <button id="kit-autoplay" class="toggle" type="button" aria-pressed="true" title="Plays each sample as you move to it with the arrow keys">Auto-play</button>
+      <button id="kit-hear" type="button" title="Hear this sample">Hear</button>
+      <div class="spacer"></div>
+      <button id="kit-fill" type="button" title="Puts this sample and the ones after it on the pads, from the selected pad to the end of its bank">Fill pads from here</button>
+      <button id="kit-load" class="primary" type="button" title="Puts this sample on the selected pad, then selects the next pad (Enter)">Load to pad</button>
+    </div>
+  </div>
+  <div class="kit-panel kit-side">
+    <div class="kit-head">
+      <h2>Pads</h2>
+      <nav id="kit-banks" class="banks kit-banks" aria-label="Pad banks"></nav>
+    </div>
+    <div class="kit-pad-area"><div id="kit-pads" class="kit-pads"></div></div>
+    <p id="kit-pad-info" class="kit-pad-info" aria-live="polite"></p>
+    <div class="kit-foot">
+      <button id="kit-pad-hear" type="button">Hear</button>
+      <button id="kit-pad-clear" type="button" data-icon="clear" title="Takes the sample off this pad">Empty pad</button>
+      <button id="kit-pad-revert" type="button" title="Puts this pad back as the project has it">Put back</button>
+      <button id="kit-undo" type="button" data-icon="undo" title="Undo the last kit change (Cmd+Z)">Undo</button>
+    </div>
+    <div class="kit-foot kit-save-row">
+      <span id="kit-changes" class="pill">No changes</span>
+      <button id="kit-empty" type="button" title="Takes the samples off every pad, to start a kit from scratch">Empty all pads</button>
+      <div class="spacer"></div>
+      <button id="kit-save" class="primary" type="button" data-icon="save-as">Save kit as new project&hellip;</button>
+    </div>
+  </div>
+</section>
+<p class="hint kit-only">Arrow keys: move through samples and hear them. Enter: put the sample on the selected pad and move to the next pad. Right and Left: into and out of folders. Z X C V, A S D F, Q W E R, 1 2 3 4: play pads 1-16. Shift+1-8: banks A-H. Drag a sample, or files from the Finder, onto a pad. Drag a pad onto another to swap them, or Alt-drag to copy.</p>
 
 <div id="note-editor" class="note-editor" role="dialog" aria-labelledby="editor-title" hidden>
   <h2 id="editor-title"></h2>
@@ -210,7 +258,7 @@
   <button id="to-card" type="button">Copy to card</button>
   <button id="discard" type="button">Discard changes</button>
 </footer>
-<p class="hint">Click: add or remove a step. Drag from an empty step: draw a note. Drag the left of a note: move its start. Drag the right of a note: change its length. Cmd-drag: fill steps. Right-click: edit a step. Shift-click: velocity. Alt-click: apply note repeat to a step. Hold a pad name to hear it, for as long as you hold it. Space: play and stop. T: triplets. 1-8: banks A-H.</p>
+<p class="hint seq-only">Click: add or remove a step. Drag from an empty step: draw a note. Drag the left of a note: move its start. Drag the right of a note: change its length. Cmd-drag: fill steps. Right-click: edit a step. Shift-click: velocity. Alt-click: apply note repeat to a step. Hold a pad name to hear it, for as long as you hold it. Space: play and stop. T: triplets. 1-8: banks A-H.</p>
 <dialog id="send-dialog" class="help send-dialog" aria-labelledby="send-title">
   <div class="help-head">
     <h2 id="send-title">Record into MPC</h2>
@@ -286,6 +334,20 @@
     <p><b>Unsaved patterns</b> are autosaved in this browser, and the yellow message shows they aren't in a project yet. <b>Discard changes</b> removes them.</p>
     <p class="help-warning"><b>Unsaved patterns stay in this browser.</b> Clearing this browser's data for the site erases them, and also the library if you haven't chosen a library folder. Save your work into a project to keep it.</p>
 
+    <h3>Build a drum kit</h3>
+    <p>The <b>Kit</b> tab at the top puts samples from this computer on the pads, laid out as on the MPC Sample: 16 pads to a bank, pad 1 at the bottom left, and banks A-H. Open it straight away with <code>#kit</code> at the end of the page's address.</p>
+    <ol>
+      <li>Open the project the kit is for in the Project menu. Its pads show the samples it has now.</li>
+      <li>Click <b>Choose samples folder</b> and pick the folder your samples are in. Only this page reads it, and nothing is uploaded. On later visits the browser may ask again: click <b>Allow samples folder</b>.</li>
+      <li>Click a folder to open it, and a sample to hear it. The arrow keys move up and down the list and play each sample, with Auto-play on, and Right and Left go into and out of folders. The search box finds samples in every folder below.</li>
+      <li>Click a pad to select it and hear it. Press <kbd>Enter</kbd>, double-click a sample or click <b>Load to pad</b> to put the sample on the selected pad and move to the next pad, so you can fill pads one after another. Or drag a sample onto any pad, or drop files from the Finder onto a pad: several fill the pads from there on. <b>Fill pads from here</b> puts the selected sample and the ones after it on the pads, to the end of the bank.</li>
+      <li>Drag a pad onto another to swap them, or Alt-drag to copy one. <b>Empty pad</b> takes a sample off, <b>Put back</b> returns a pad to how the project has it, <b>Empty all pads</b> starts a kit from scratch, and Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) takes back a change. A yellow dot marks a pad you've changed.</li>
+      <li>Click <b>Save kit as new project&hellip;</b> and give it a name. It saves a new project in your library: the open one, with its sequences, your unsaved patterns, and these pads, with the new samples copied into its folder. The original isn't changed. With the card connected in SD mode, it offers to copy it to the card, or use <b>Copy to card</b> later.</li>
+    </ol>
+    <p>WAVs at 44.1 kHz, as the MPC uses, are copied as they are. Other files, such as 48 kHz WAVs, AIFF, MP3 or FLAC, are converted to 24-bit 44.1 kHz WAV when the kit is saved. Pads with new samples play from the start to the end of the sample, as the MPC does until you trim them there. A pad's other settings, such as its tuning and filter, are kept.</p>
+    <p>Keys on the Kit tab: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> play pads 1-4, <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> pads 5-8, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> pads 9-12 and <kbd>1</kbd>-<kbd>4</kbd> pads 13-16, as in the MPC software, and <kbd>Shift</kbd>+<kbd>1</kbd>-<kbd>8</kbd> switch banks. You hear pads from this computer, not the MPC, until the kit is saved and loaded there.</p>
+    <p class="help-warning">Kits saved this way haven't been loaded on an MPC Sample yet. Check a saved kit on the MPC before relying on it, and keep the original project.</p>
+
     <h3>New samples on the MPC</h3>
     <p>Sample names come from the saved project, because MIDI doesn't carry them. After loading samples, save the project to the card and enter SD mode. If that project is open here, its pad names update within a few seconds, your unsaved patterns are kept, and the previous copy is kept as a backup.</p>
     <p>If you edit the same sequence in both places, your unsaved version here is the one that's kept.</p>
@@ -357,13 +419,15 @@
     </ul>
   </div>
 </dialog>
-<script src="xpj.js?v=202611251200"></script>
-<script src="backend.js?v=202611251200"></script>
+<script src="xpj.js?v=202612021200"></script>
+<script src="backend.js?v=202612021200"></script>
 <script src="sync.js?v=202611251200"></script>
 <script src="recorder.js?v=202611251200"></script>
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
-<script src="app.js?v=202611261000"></script>
+<script src="samples.js?v=202612021200"></script>
+<script src="kit.js?v=202612021300"></script>
+<script src="app.js?v=202612021200"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

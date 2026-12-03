@@ -139,9 +139,18 @@ const Xpj = (() => {
       const note = noteMap[`value${pad}`];
       if (note === undefined) return;
       let sample = "";
+      let file = "";
+      let start = 0;
+      let end = 0;
       for (const layer of instrument.layersv || []) {
         sample = layer.sampleName || layer.name || "";
-        if (sample) break;
+        if (sample) {
+          // The sample file and the part of it the pad plays, in frames.
+          file = layer.sampleFile || "";
+          start = num(layer.sliceInfo?.Start) || 0;
+          end = num(layer.sliceInfo?.End) || 0;
+          break;
+        }
       }
       // The filter mode the pad plays with, unless a sequence's movements change it.
       const filter = instrument.synthSection?.filterData?.value0;
@@ -149,7 +158,7 @@ const Xpj = (() => {
       // The pad's own knob settings, which its lanes move away from and back to.
       const setting = (value, fallback) => (Number.isFinite(num(value)) ? num(value) : fallback);
       rows.push({
-        pad, note, sample, filterType: Number.isInteger(filterType) ? filterType : null,
+        pad, note, sample, file, start, end, filterType: Number.isInteger(filterType) ? filterType : null,
         cutoff: setting(filter?.filterCutoff, 1), resonance: setting(filter?.filterResonance, 0),
         coarseTune: setting(instrument.coarseTune, 0), fineTune: setting(instrument.fineTune, 0),
       });
@@ -461,6 +470,68 @@ const Xpj = (() => {
     }
   }
 
+  /* Kits: which sample each pad plays. A pad's sample is its first layer's, so a new
+     sample goes on layer 1 and the other layers are emptied, as loading a sample onto a
+     pad does on the MPC. Each change is one of
+       {pad, sample: {name, file, frames}}  a sample in the project's folder,
+       {pad, from: n}                       a copy of pad n as the project has it,
+       {pad, clear: true}                   an empty pad. */
+  const copyOf = (value) => parseJson(serialiseJson(value));
+
+  function emptyLayer(layer) {
+    layer.sampleName = "";
+    layer.sampleFile = "";
+    layer.sampleStart = 0;
+    layer.sampleEnd = 0;
+    layer.loopStart = 0;
+    layer.loopEnd = 0;
+    layer.offset = 0;
+    if (layer.sliceInfo) {
+      Object.assign(layer.sliceInfo, { Start: 0, End: 0, LoopStart: 0, LoopMode: 0, PulsePosition: 0 });
+    }
+  }
+
+  // The project's list of samples, which the MPC loads with it.
+  function addSampleEntry(project, { name, file }) {
+    const samples = project.data.samples || (project.data.samples = []);
+    if (samples.some((entry) => entry.path === file)) return;
+    samples.push({
+      version: 1, name, path: file, loadImpl: 0,
+      metadata: { tempo: toFloat(0), rootNote: 60, tune: toFloat(0), key: "C Major" },
+    });
+  }
+
+  function setKit(project, { track: trackName, pads }) {
+    const track = project.data.tracks.find((item) => item.name === trackName && isDrumTrack(item));
+    if (!track) throw new XpjError(`No drum track called ${JSON.stringify(trackName)}.`);
+    const instruments = track.program.drum.instruments;
+    // Copies come from the pads as they were, so pads can swap places.
+    const before = instruments.map(copyOf);
+    for (const change of pads) {
+      const { pad } = change;
+      if (!Number.isInteger(pad) || !instruments[pad]) throw new XpjError(`There's no pad ${pad + 1}.`);
+      if (Number.isInteger(change.from)) {
+        if (!before[change.from]) throw new XpjError(`There's no pad ${change.from + 1}.`);
+        instruments[pad] = copyOf(before[change.from]);
+        continue;
+      }
+      const layers = instruments[pad].layersv || [];
+      for (const layer of layers) emptyLayer(layer);
+      if (change.clear) continue;
+      const { name, file, frames } = change.sample || {};
+      if (!name || !file || !Number.isInteger(frames) || frames < 1 || !layers[0]) {
+        throw new XpjError(`Pad ${pad + 1} has a bad sample.`);
+      }
+      Object.assign(layers[0], { active: true, sampleName: name, sampleFile: file, sliceIndex: 129 });
+      layers[0].sliceInfo = {
+        ...(layers[0].sliceInfo || {}),
+        Start: 0, End: frames - 1, LoopStart: 0, LoopMode: 1, PulsePosition: 0,
+        LoopCrossfadeLength: 0, LoopCrossfadeType: 0,
+      };
+      addSampleEntry(project, { name, file });
+    }
+  }
+
   function cleanName(name) {
     let cleaned = String(name ?? "").trim();
     if (cleaned.toLowerCase().endsWith(".xpj")) cleaned = cleaned.slice(0, -4);
@@ -489,6 +560,7 @@ const Xpj = (() => {
     setAutomation,
     setNotes,
     setPadFilters,
+    setKit,
     setSequenceLength,
     view,
   };
