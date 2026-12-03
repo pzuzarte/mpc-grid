@@ -83,6 +83,20 @@ Sample from samples on your computer:
 WAVs at 44.1 kHz are copied as they are, and other audio is converted to 24-bit
 44.1 kHz WAV. Kits saved this way haven't been tested on the hardware yet.
 
+## Making sounds
+
+The **Sounds** tab (or `#sounds`) makes drum hits (kick, snare, clap, hat, tom,
+block, metal) and ambient sounds (pad, drone, texture) from scratch in the
+browser. Each sound is a type, its slider settings and a seed, so the same three
+always make the same sound.
+
+- **Make variations** makes 8 sounds near the current one; **How different** sets
+  how far they stray. Click one (or press 1-8) to carry on from it.
+- **Keep** adds the sound to Kept sounds, with favourites, tags and search.
+  They're remembered in this browser.
+- **Put on pad** sends it to the Kit tab's selected pad as a 24-bit 44.1 kHz WAV;
+  **Save WAV** saves it as a file.
+
 ## Playing with S-1 Grid
 
 With [S-1 Grid](https://pzuzarte.github.io/s1-grid/) open in the same browser, Play,

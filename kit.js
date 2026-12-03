@@ -902,7 +902,11 @@ const Kit = (() => {
     const title = make("strong", "", `${padName(pad)}  `);
     let detail;
     if (!now.sample) detail = now.changed ? "Empty (emptied here)" : "Empty";
-    else if (now.source) detail = `${now.sample}, new from ${now.change.key.startsWith("dropped") ? "a dropped file" : "your samples"} (${now.source.name})`;
+    else if (now.source) {
+      const key = now.change.key;
+      const from = key.startsWith("made") ? "made in Sounds" : `new from ${key.startsWith("dropped") ? "a dropped file" : "your samples"}`;
+      detail = `${now.sample}, ${from} (${now.source.name})`;
+    }
     else if (now.changed) detail = `${now.sample}, copied from ${padName(now.from)}`;
     else detail = `${now.sample}, from the project`;
     info.replaceChildren(title, make("span", "", detail));
@@ -922,23 +926,27 @@ const Kit = (() => {
 
   /* ---------- Tabs ---------- */
 
+  const TABS = ["seq", "kit", "sounds"];
+  const tabFromHash = (hash) => (hash === "#kit" ? "kit" : hash === "#sounds" ? "sounds" : "seq");
+
   function setTab(tab) {
-    kit.tab = tab === "kit" ? "kit" : "seq";
+    kit.tab = TABS.includes(tab) ? tab : "seq";
     document.body.classList.toggle("kit-mode", kit.tab === "kit");
-    el("tab-seq").setAttribute("aria-selected", String(kit.tab === "seq"));
-    el("tab-kit").setAttribute("aria-selected", String(kit.tab === "kit"));
+    document.body.classList.toggle("sounds-mode", kit.tab === "sounds");
+    for (const name of TABS) el(`tab-${name}`).setAttribute("aria-selected", String(kit.tab === name));
     remember(TAB_KEY, kit.tab);
-    const hash = kit.tab === "kit" ? "#kit" : "";
+    const hash = kit.tab === "seq" ? "" : `#${kit.tab}`;
     if (location.hash !== hash) history.replaceState(null, "", hash || location.pathname + location.search);
+    if (kit.tab !== "seq" && typeof closeNoteEditor === "function" && state.editor) closeNoteEditor({ restoreFocus: false });
     if (kit.tab === "kit") {
-      if (typeof closeNoteEditor === "function" && state.editor) closeNoteEditor({ restoreFocus: false });
       renderPads();
       renderBrowser();
     } else {
       silence();
-      // The grid measures itself, so it's drawn again now it can be seen.
-      if (state.view) renderAll();
     }
+    // The grid measures itself, so it's drawn again now it can be seen.
+    if (kit.tab === "seq" && state.view) renderAll();
+    Sounds.shown(kit.tab === "sounds");
   }
 
   /* ---------- Events ---------- */
@@ -1136,7 +1144,8 @@ const Kit = (() => {
   async function init() {
     el("tab-seq").addEventListener("click", () => setTab("seq"));
     el("tab-kit").addEventListener("click", () => setTab("kit"));
-    window.addEventListener("hashchange", () => setTab(location.hash === "#kit" ? "kit" : "seq"));
+    el("tab-sounds").addEventListener("click", () => setTab("sounds"));
+    window.addEventListener("hashchange", () => setTab(tabFromHash(location.hash)));
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("beforeunload", (event) => {
       if ([...kit.changes.values()].some((change) => change.type === "new")) event.preventDefault();
@@ -1147,7 +1156,8 @@ const Kit = (() => {
     kit.autoplay = recall(AUTOPLAY_KEY) !== "off";
     el("kit-autoplay").setAttribute("aria-pressed", String(kit.autoplay));
     renderFolderButton();
-    setTab(location.hash === "#kit" || (!location.hash && recall(TAB_KEY) === "kit") ? "kit" : "seq");
+    Sounds.init();
+    setTab(location.hash ? tabFromHash(location.hash) : recall(TAB_KEY));
     try {
       const handle = await store.get(FOLDER_KEY);
       if (handle) await useFolder(handle, { restore: true });
@@ -1171,5 +1181,18 @@ const Kit = (() => {
     if (state.output?.isKit) preload();
   }
 
-  return { init, output, preload, projectChanged, isOpen: () => kit.tab === "kit" };
+  /* Puts a sound from elsewhere (the Sounds tab) on the selected pad, and selects the
+     next one. Gives the pad's name. */
+  function place(file) {
+    const pad = kit.selected;
+    snapshot();
+    loadOnto(pad, file, "made");
+    if (pad + 1 < PAD_COUNT) selectPad(pad + 1);
+    renderPads();
+    return padName(pad);
+  }
+
+  const selectedPad = () => padName(kit.selected);
+
+  return { init, output, place, preload, projectChanged, selectedPad, isOpen: () => kit.tab === "kit" };
 })();
