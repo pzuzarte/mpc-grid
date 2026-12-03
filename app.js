@@ -2860,7 +2860,7 @@ function bindControls() {
     }
   });
   window.setInterval(() => {
-    refreshProjects().catch(() => setStatus("Could not check for projects.", true));
+    refreshProjects().catch((error) => setStatus(`Could not check for projects: ${error.message}`, true));
   }, 5000);
 }
 
@@ -2898,7 +2898,14 @@ async function start() {
   setStatus(hasChanges()
     ? "No project open: restored your unsaved patterns."
     : NO_PROJECT_MESSAGE);
-  await refreshProjects();
+  try {
+    await refreshProjects();
+  } catch (error) {
+    // MIDI and the Kit tab still work without the project list.
+    setStatus(`Could not check for projects: ${error.message}`, true);
+    await initMidi();
+    return;
+  }
   if ($("library").dataset.status === "permission") {
     setStatus("Click Allow library folder, beside Save, to open your projects again.");
   }
