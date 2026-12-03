@@ -464,24 +464,55 @@ async function leaveBlank(saved) {
   await openProject(saved.path);
 }
 
+// The kit's unsaved pads, ready to save with the patterns, or null.
+async function kitToSave() {
+  if (!Kit.hasChanges()) return null;
+  setStatus("Getting the kit's samples ready...");
+  return Kit.pending();
+}
+
+// What a save did, for the message after it.
+function savedWhat(keys, kit) {
+  const parts = [];
+  if (keys.length) parts.push(`${keys.length} sequence(s)`);
+  if (kit) parts.push(`${kit.pads} kit pad(s)`);
+  const converted = kit?.converted ? ` ${kit.converted} sample(s) were converted to 44.1 kHz WAV for the MPC.` : "";
+  return { what: parts.join(" and ") || "the project", converted };
+}
+
+// After saving a kit, the project is opened again so its pads show the new samples.
+async function afterSave(saved, keys, kit) {
+  markSaved(saved, keys);
+  if (kit) {
+    Kit.saved();
+    await openProject(saved.path);
+  } else {
+    await refreshProjects();
+    renderAll();
+  }
+}
+
 async function saveCopy() {
   const keys = savableKeys();
   const fromBlank = isBlank();
   try {
+    stop();
     await flushDraft();
+    const kit = await kitToSave();
+    if (state.view.canSave === false && !fromBlank) throw new Error("This project's format couldn't be reproduced exactly, so it can't be saved.");
     const saved = await backend.save({
-      ...(await saveBase()), name: $("save-name").value, edits: editsFor(keys),
+      ...(await saveBase()), name: $("save-name").value, edits: editsFor(keys), kit: kit?.kit,
     });
+    const { what, converted } = savedWhat(keys, kit);
     if (fromBlank) {
+      if (kit) Kit.saved();
       await leaveBlank(saved);
-      setStatus(`Saved your patterns as a new project, ${saved.name}, in ${libraryPlace()}. Use Copy to card to put it on the MPC.`);
+      setStatus(`Saved ${kit ? "your kit and patterns" : "your patterns"} as a new project, ${saved.name}, in ${libraryPlace()}.${converted} Use Copy to card to put it on the MPC.`);
       return;
     }
-    markSaved(saved, keys);
     state.onCard = false; // A new project isn't on the card until it's copied there.
-    await refreshProjects();
-    renderAll();
-    setStatus(`Saved ${keys.length} sequence(s) to ${saved.name} in ${libraryPlace()}. Use Copy to card to keep it on the MPC.`);
+    await afterSave(saved, keys, kit);
+    setStatus(`Saved ${what} to a new project, ${saved.name}, in ${libraryPlace()}.${converted} Use Copy to card to keep it on the MPC.`);
   } catch (error) {
     setStatus(error.message, true);
   }
@@ -494,12 +525,12 @@ async function saveToCard({ ask = true } = {}) {
   try {
     stop();
     await flushDraft();
+    const kit = await kitToSave();
     setStatus("Saving to the card...");
-    const saved = await backend.saveToCard({ path: state.path, edits: editsFor(keys) });
-    markSaved(saved, keys);
-    await refreshProjects();
-    renderAll();
-    setStatus(`Saved ${keys.length} sequence(s) into ${saved.name} on the card. Eject the card before leaving SD Card Access mode, then load the project on the MPC.`);
+    const saved = await backend.saveToCard({ path: state.path, edits: editsFor(keys), kit: kit?.kit });
+    await afterSave(saved, keys, kit);
+    const { what, converted } = savedWhat(keys, kit);
+    setStatus(`Saved ${what} into ${saved.name} on the card.${converted} Eject the card before leaving SD Card Access mode, then load the project on the MPC.`);
   } catch (error) {
     setStatus(error.message, true);
   }
@@ -512,9 +543,10 @@ async function copyToCard() {
     stop();
     await flushDraft();
     const keys = savableKeys();
-    if (keys.length && state.view.canSave !== false) {
-      const saved = await backend.saveInPlace({ path: state.path, edits: editsFor(keys) });
-      markSaved(saved, keys);
+    if ((keys.length || Kit.hasChanges()) && state.view.canSave !== false) {
+      const kit = await kitToSave();
+      const saved = await backend.saveInPlace({ path: state.path, edits: editsFor(keys), kit: kit?.kit });
+      await afterSave(saved, keys, kit);
     }
     setStatus("Copying to the card...");
     const copied = await backend.copyToCard({ path: state.path });
@@ -559,10 +591,10 @@ function writeDraft() {
 
 function updateFileButtons() {
   const hasProject = !isBlank();
-  const changed = savableKeys().length > 0;
+  const changed = savableKeys().length > 0 || Kit.hasChanges();
   const canSave = hasProject && changed && state.view.canSave !== false;
   // With no project open, Save as makes a new one, and Save does too once there are patterns.
-  $("project-save").disabled = hasProject ? !canSave : !hasChanges();
+  $("project-save").disabled = hasProject ? !canSave : !(hasChanges() || Kit.hasChanges());
   $("project-save-as").disabled = hasProject ? !canSave : false;
   $("project-save-as").title = hasProject ? "Save your changes as a new project in your library, with a name you choose (Cmd+Shift+S)"
     : "Save these patterns as a new project in your library, with empty pads, ready for the MPC (Cmd+Shift+S)";
@@ -586,7 +618,7 @@ async function saveProject() {
     await saveProjectAs();
     return;
   }
-  if (!savableKeys().length) {
+  if (!savableKeys().length && !Kit.hasChanges()) {
     setStatus("There are no changes to save.");
     return;
   }
@@ -598,12 +630,12 @@ async function saveProject() {
   try {
     stop();
     await flushDraft();
-    const saved = await backend.saveInPlace({ path: state.path, edits: editsFor(keys) });
-    markSaved(saved, keys);
-    await refreshProjects();
-    renderAll();
+    const kit = await kitToSave();
+    const saved = await backend.saveInPlace({ path: state.path, edits: editsFor(keys), kit: kit?.kit });
+    await afterSave(saved, keys, kit);
+    const { what, converted } = savedWhat(keys, kit);
     const later = state.onCard ? " Save again with the card connected to put it on the card." : "";
-    setStatus(`Saved ${keys.length} sequence(s) into ${saved.name} in ${libraryPlace()}. The previous version is kept as a backup.${later}`);
+    setStatus(`Saved ${what} into ${saved.name} in ${libraryPlace()}.${converted} The previous version is kept as a backup.${later}`);
   } catch (error) {
     setStatus(error.message, true);
   }
@@ -709,7 +741,7 @@ function visiblePads() {
     return pads.filter((p) => Math.floor(p.pad / PADS_PER_BANK) === state.bank);
   }
   const noted = new Set(trackNotes().map((n) => n.note));
-  const used = pads.filter((p) => p.sample || noted.has(p.note));
+  const used = pads.filter((p) => (Kit.sampleOn(p.pad) ?? p.sample) || noted.has(p.note));
   return used.length ? used : pads.filter((p) => p.pad < PADS_PER_BANK);
 }
 
@@ -813,7 +845,15 @@ function renderGrid() {
     const name = document.createElement("span");
     name.className = "name";
     // Without a project file there is no way to know what is on the pad.
-    name.textContent = pad.sample || (isBlank() ? `Note ${pad.note}` : "(no sample)");
+    // A pad the Kit tab has changed shows its new sample, marked until it's saved.
+    const kitSample = Kit.sampleOn(pad.pad);
+    if (kitSample !== null) {
+      name.textContent = kitSample || "(emptied)";
+      hear.classList.add("kit-unsaved");
+      hear.title += " Changed in the Kit tab, not saved yet.";
+    } else {
+      name.textContent = pad.sample || (isBlank() ? `Note ${pad.note}` : "(no sample)");
+    }
     hear.append(id, name);
     holdNoteOn(hear, pad.note);
     const mute = document.createElement("button");

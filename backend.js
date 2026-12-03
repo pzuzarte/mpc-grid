@@ -396,12 +396,19 @@ const Backend = (() => {
       return { path: `library:${stem}`, name: stem, updated, view: XpjLib.view(project) };
     }
 
-    /* A kit's new samples get names not already used in the project's folder, unless
-       the same file is there already. Pads are pointed at the names used. */
-    async function kitFiles(stem, kit) {
-      const data = stem === null ? null : await childDir(library, dataName(stem));
-      const taken = new Map();
-      if (data) for (const name of await entryNames(data)) taken.set(name.toLowerCase(), name);
+    /* A kit's new samples get names not already used in the project's sample folders
+       (dirs: the folders the project is going to, any of them null if not made yet),
+       unless the same file is there already. Pads are pointed at the names used. */
+    async function kitFiles(dirs, kit) {
+      const folders = dirs.filter(Boolean);
+      const taken = new Map(); // lower-case name -> [{ dir, name }]
+      for (const dir of folders) {
+        for (const name of await entryNames(dir)) {
+          const key = name.toLowerCase();
+          if (!taken.has(key)) taken.set(key, []);
+          taken.get(key).push({ dir, name });
+        }
+      }
       const files = [];
       for (const file of kit.files || []) {
         let name = file.name;
@@ -412,12 +419,19 @@ const Backend = (() => {
           const existing = taken.get(name.toLowerCase());
           if (!existing) {
             files.push({ name, bytes: file.bytes });
-            taken.set(name.toLowerCase(), name);
+            taken.set(name.toLowerCase(), [{ dir: null, name }]);
             break;
           }
-          const handle = data && await childFile(data, existing);
-          if (handle && sameBytes(await readBytes(handle), file.bytes)) {
-            name = existing;
+          // The same file already there under this name is used, not copied again.
+          let same = existing.every((item) => item.dir);
+          for (const item of existing) {
+            if (!same) break;
+            const handle = await childFile(item.dir, item.name);
+            same = Boolean(handle) && sameBytes(await readBytes(handle), file.bytes);
+          }
+          if (same) {
+            name = existing[0].name;
+            if (existing.length < folders.length) files.push({ name, bytes: file.bytes });
             break;
           }
           name = `${base}-${n}${ext}`;
@@ -430,6 +444,22 @@ const Backend = (() => {
         }
       }
       return files;
+    }
+
+    /* Writes a kit's new samples into a project's sample folder, skipping any already
+       there, and reads each back. Gives the names written, to remove if the save fails. */
+    async function writeSamples(dir, files) {
+      const written = [];
+      for (const file of files) {
+        if (await childFile(dir, file.name)) continue;
+        const handle = await writeBytes(dir, file.name, file.bytes);
+        written.push(file.name);
+        if (!sameBytes(await readBytes(handle), file.bytes)) {
+          for (const name of written) await removeIfPresent(dir, name);
+          throw new XpjLib.XpjError(`Read-back check failed for ${file.name}; nothing was saved.`);
+        }
+      }
+      return written;
     }
 
     // The bytes of a sample in a library project's folder.
@@ -468,7 +498,7 @@ const Backend = (() => {
         project = await XpjLib.parse(await readBytes(file));
       }
       XpjLib.applyEdits(project, edits || []);
-      const files = kit ? await kitFiles(stem, kit) : [];
+      const files = kit ? await kitFiles([stem === null ? null : await childDir(library, dataName(stem))], kit) : [];
       if (kit) XpjLib.setKit(project, kit);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
@@ -479,9 +509,9 @@ const Backend = (() => {
 
     /* Saves edits into the same project on the card, keeping its name. The card's
        previous version is backed up in this browser first, the new file is read
-       back and checked, and the library copy is updated to match. Samples aren't
-       touched. */
-    async function saveToCard({ path, edits }) {
+       back and checked, and the library copy is updated to match. A kit's new samples
+       are added to the project's folder on the card and in the library. */
+    async function saveToCard({ path, edits, kit }) {
       await ensureLibrary();
       const { place, stem } = splitPath(path);
       if (place !== "library") throw new XpjLib.XpjError("Only library projects can be saved.");
@@ -504,8 +534,20 @@ const Backend = (() => {
       const base = ahead ? await readBytes(await library.getFileHandle(xpjName(stem))) : oldBytes;
       const project = await XpjLib.parse(base);
       XpjLib.applyEdits(project, edits || []);
+      // A kit's new samples go into the project's folder on the card and in the library.
+      let cardData = null;
+      let libraryData = null;
+      let files = [];
+      if (kit) {
+        cardData = await cardDir.getDirectoryHandle(dataName(stem), { create: true });
+        libraryData = await library.getDirectoryHandle(dataName(stem), { create: true });
+        files = await kitFiles([cardData, libraryData], kit);
+        XpjLib.setKit(project, kit);
+      }
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
+      const newOnCard = kit ? await writeSamples(cardData, files) : [];
+      if (kit) await writeSamples(libraryData, files);
 
       const backupDir = await backups();
       await writeBytes(backupDir, xpjName(`${stem}-${Date.now()}`), oldBytes);
@@ -514,9 +556,12 @@ const Backend = (() => {
       const handle = await writeBytes(cardDir, xpjName(stem), bytes);
       if (!sameBytes(await readBytes(handle), bytes)) {
         await writeBytes(cardDir, xpjName(stem), oldBytes);
+        for (const name of newOnCard) await removeIfPresent(cardData, name);
         throw new XpjLib.XpjError("Read-back check failed, so the card's project was put back as it was.");
       }
-      await removeIfPresent(cardDir, `._${xpjName(stem)}`);
+      // macOS's hidden ._ files: the samples' only if new ones were written.
+      if (newOnCard.length) await removeAppleDouble(cardDir, stem);
+      else await removeIfPresent(cardDir, `._${xpjName(stem)}`);
       await writeBytes(library, xpjName(stem), bytes);
       changeCache.delete(stem);
       await kv.remove(`draft:${stem}`);
@@ -526,7 +571,7 @@ const Backend = (() => {
 
     /* Saves edits into the same project in the library, keeping its name. The previous
        version is backed up first, and the new file is read back and checked. */
-    async function saveInPlace({ path, edits }) {
+    async function saveInPlace({ path, edits, kit }) {
       await ensureLibrary();
       const { place, stem } = splitPath(path);
       if (place !== "library") throw new XpjLib.XpjError("Only library projects can be saved.");
@@ -535,8 +580,13 @@ const Backend = (() => {
       const oldBytes = await readBytes(file);
       const project = await XpjLib.parse(oldBytes);
       XpjLib.applyEdits(project, edits || []);
+      // A kit's new samples go into the project's own folder, beside its others.
+      const data = kit ? await library.getDirectoryHandle(dataName(stem), { create: true }) : null;
+      const files = kit ? await kitFiles([data], kit) : [];
+      if (kit) XpjLib.setKit(project, kit);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
+      const written = kit ? await writeSamples(data, files) : [];
       const backupDir = await backups();
       await writeBytes(backupDir, xpjName(`${stem}-${Date.now()}`), oldBytes);
       await pruneBackups(backupDir, stem);
@@ -545,6 +595,7 @@ const Backend = (() => {
       const handle = await writeBytes(library, xpjName(stem), bytes);
       if (!sameBytes(await readBytes(handle), bytes)) {
         await writeBytes(library, xpjName(stem), oldBytes);
+        for (const name of written) await removeIfPresent(data, name);
         throw new XpjLib.XpjError("Read-back check failed, so the project was put back as it was.");
       }
       changeCache.delete(stem);

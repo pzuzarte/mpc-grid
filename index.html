@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Grid</title>
-<link rel="stylesheet" href="style.css?v=202612031200">
+<link rel="stylesheet" href="style.css?v=202612031500">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("mpc-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -211,7 +211,8 @@
       <span id="kit-changes" class="pill">No changes</span>
       <button id="kit-empty" type="button" title="Takes the samples off every pad, to start a kit from scratch">Empty all pads</button>
       <div class="spacer"></div>
-      <button id="kit-save" class="primary" type="button" data-icon="save-as">Save kit as new project&hellip;</button>
+      <button id="kit-save-as" type="button" data-icon="save-as" title="Saves a new project in your library, with a name you choose: this project with these pads and the new samples. The original isn't changed. (Cmd+Shift+S)">Save as new&hellip;</button>
+      <button id="kit-save" class="primary" type="button" data-icon="save">Save</button>
     </div>
   </div>
 </section>
@@ -265,7 +266,7 @@
     <div id="snd-kept" class="snd-kept"></div>
   </div>
 </section>
-<p class="hint sounds-only">Pick a type, move the sliders, and the sound is made again and played. Enter: hear it. 1-8: hear a variation and carry on from it. Cmd+Z: back to the sound before. Put on pad sends it to the selected pad in the Kit tab; save the kit there.</p>
+<p class="hint sounds-only">Pick a type, move the sliders, and the sound is made again and played. Enter: hear it. 1-8: hear a variation and carry on from it. Cmd+Z: back to the sound before. Put on pad sends it to the selected pad in the Kit tab. Cmd+S saves it into the project.</p>
 
 <div id="note-editor" class="note-editor" role="dialog" aria-labelledby="editor-title" hidden>
   <h2 id="editor-title"></h2>
@@ -395,7 +396,8 @@
       <li>Click a folder to open it, and a sample to hear it. The arrow keys move up and down the list and play each sample, with Auto-play on, and Right and Left go into and out of folders. The search box finds samples in every folder below.</li>
       <li>Click a pad to select it and hear it. Press <kbd>Enter</kbd>, double-click a sample or click <b>Load to pad</b> to put the sample on the selected pad and move to the next pad, so you can fill pads one after another. Or drag a sample onto any pad, or drop files from the Finder onto a pad: several fill the pads from there on. <b>Fill pads from here</b> puts the selected sample and the ones after it on the pads, to the end of the bank.</li>
       <li>Drag a pad onto another to swap them, or Alt-drag to copy one. <b>Empty pad</b> takes a sample off, <b>Put back</b> returns a pad to how the project has it, <b>Empty all pads</b> starts a kit from scratch, and Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) takes back a change. A yellow dot marks a pad you've changed.</li>
-      <li>Click <b>Save kit as new project&hellip;</b> and give it a name. It saves a new project in your library: the open one, with its sequences, your unsaved patterns, and these pads, with the new samples copied into its folder. The original isn't changed. With the card connected in SD mode, it offers to copy it to the card, or use <b>Copy to card</b> later.</li>
+      <li>Click <b>Save</b>, or press <kbd>Cmd</kbd>+<kbd>S</kbd> on any tab, to save these pads and your unsaved patterns into the open project, as you work. New samples are added to its folder, and the previous version is kept as a backup. When the project is on the card and the card is connected, Save puts it straight on the card. Until then, pads you've changed show in the sequencer's grid in yellow, with a star.</li>
+      <li><b>Save as new&hellip;</b> saves a new project with a name you choose instead, leaving the open one as it was. With "No project" open, Save does this too. Use <b>Copy to card</b> to put a new project on the MPC.</li>
     </ol>
     <p>WAVs at 44.1 kHz, as the MPC uses, are copied as they are. Other files, such as 48 kHz WAVs, AIFF, MP3 or FLAC, are converted to 24-bit 44.1 kHz WAV when the kit is saved. Pads with new samples play from the start to the end of the sample, as the MPC does until you trim them there. A pad's other settings, such as its tuning and filter, are kept.</p>
 
@@ -406,7 +408,7 @@
       <li>Each sound has a <b>seed</b>, which makes its random parts. The same type, settings and seed always make the same sound. <b>New seed</b> keeps the settings and gives a slightly different take, <b>Random</b> tries random settings, and <b>Reset</b> puts the settings back. Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) goes back to the sound before.</li>
       <li><b>Make variations</b> makes 8 sounds near the current one, on the pads at the right. <b>How different</b> sets how far they may stray. Click one, or press <kbd>1</kbd>-<kbd>8</kbd>, to hear it and carry on from it, then make variations of that, and so on.</li>
       <li><b>Keep</b> adds the sound to Kept sounds, with a name. Click a kept sound to make it again. Star your favourites, tag them, and filter the list with the tags or the search box. Kept sounds are remembered in this browser.</li>
-      <li><b>Put on pad</b> puts the sound on the pad selected in the Kit tab, as a 24-bit 44.1 kHz WAV, and selects the next pad. Save the kit in the Kit tab to keep it. <b>Save WAV&hellip;</b> saves the sound as a file instead, to use anywhere.</li>
+      <li><b>Put on pad</b> puts the sound on the pad selected in the Kit tab, as a 24-bit 44.1 kHz WAV, and selects the next pad. Save the project (<kbd>Cmd</kbd>+<kbd>S</kbd>) to keep it. <b>Save WAV&hellip;</b> saves the sound as a file instead, to use anywhere.</li>
     </ol>
     <p>Keys on the Kit tab: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> play pads 1-4, <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> pads 5-8, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> pads 9-12 and <kbd>1</kbd>-<kbd>4</kbd> pads 13-16, as in the MPC software, and <kbd>Shift</kbd>+<kbd>1</kbd>-<kbd>8</kbd> switch banks. You hear pads from this computer, not the MPC, until the kit is saved and loaded there. To hear your patterns on the kit, choose <b>This computer (kit sounds)</b> in the Output menu and press Play.</p>
     <p class="help-warning">Kits saved this way haven't been loaded on an MPC Sample yet. Check a saved kit on the MPC before relying on it, and keep the original project.</p>
@@ -483,17 +485,17 @@
   </div>
 </dialog>
 <script src="xpj.js?v=202612021600"></script>
-<script src="backend.js?v=202612021700"></script>
+<script src="backend.js?v=202612031500"></script>
 <script src="sync.js?v=202611251200"></script>
 <script src="recorder.js?v=202611251200"></script>
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="samples.js?v=202612021200"></script>
-<script src="kit.js?v=202612031200"></script>
+<script src="kit.js?v=202612031500"></script>
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031200"></script>
-<script src="sounds.js?v=202612031200"></script>
-<script src="app.js?v=202612021700"></script>
+<script src="sounds.js?v=202612031500"></script>
+<script src="app.js?v=202612031500"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

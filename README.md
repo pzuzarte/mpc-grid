@@ -77,8 +77,10 @@ Sample from samples on your computer:
 - Choose **This computer (kit sounds)** in the Output menu to hear your patterns
   played through the kit from your computer, before saving it, even with no MPC
   connected. **MPC + this computer** plays both.
-- **Save kit as new project** writes a copy of the open project with these pads
-  and the new samples in its folder. Then use Copy to card.
+- **Save** (or Cmd+S, on any tab) saves the pads and your patterns into the open
+  project, with the new samples added to its folder and the previous version kept
+  as a backup. **Save as new** makes a new copy instead. Then use Copy to card.
+  Pads changed and not saved yet are shown in the sequencer's grid in yellow.
 
 WAVs at 44.1 kHz are copied as they are, and other audio is converted to 24-bit
 44.1 kHz WAV. Kits saved this way haven't been tested on the hardware yet.

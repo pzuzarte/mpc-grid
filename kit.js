@@ -491,81 +491,57 @@ const Kit = (() => {
     return { bytes: Samples.encodeWav(channels), frames: buffer.length, converted: true };
   }
 
-  async function save() {
-    if (!kit.changes.size) {
-      say("No pads have changed yet. Put samples on some pads first.");
-      return;
-    }
-    if (state.view.canSave === false) {
-      say("This project's format couldn't be reproduced exactly, so it can't be saved.", true);
-      return;
-    }
-    const fromBlank = isBlank();
-    const name = window.prompt("Save the kit as a new project called", fromBlank ? "New kit" : nextSaveName(state.projectName));
-    if (name === null || !name.trim()) return;
-    const button = el("kit-save");
-    button.disabled = true;
-    try {
-      silence();
-      say("Getting the samples ready...");
-      const prepared = new Map(); // source key -> { file, bytes, frames }
-      const usedNames = new Set();
-      const pads = [];
-      let converted = 0;
-      for (const [pad, change] of [...kit.changes].sort((a, b) => a[0] - b[0])) {
-        if (change.type === "from") pads.push({ pad, from: change.pad });
-        else if (change.type === "clear") pads.push({ pad, clear: true });
-        else {
-          let ready = prepared.get(change.key);
-          if (!ready) {
-            const made = await prepare(change);
-            if (made.converted) converted += 1;
-            // Two different files with the same name get different names here.
-            let { name: sampleName, file } = change;
-            for (let n = 2; usedNames.has(file.toLowerCase()); n += 1) {
-              sampleName = `${change.name}-${n}`;
-              file = `${sampleName}.wav`;
-            }
-            usedNames.add(file.toLowerCase());
-            ready = { name: sampleName, file, bytes: made.bytes, frames: made.frames };
-            prepared.set(change.key, ready);
-          }
-          pads.push({ pad, sample: { name: ready.name, file: ready.file, frames: ready.frames } });
-        }
-      }
-      say("Saving the kit...");
-      const keys = savableKeys();
-      await flushDraft();
-      const saved = await backend.save({
-        ...(await saveBase()),
-        name: name.trim(),
-        edits: editsFor(keys),
-        kit: {
-          track: track().name,
-          pads,
-          files: [...prepared.values()].map((item) => ({ name: item.file, bytes: item.bytes })),
-        },
-      });
-      kit.changes.clear();
-      kit.history = [];
-      kit.future = [];
-      if (fromBlank) await leaveBlank(saved);
+  /* The kit's changes, ready to save with the project: { kit, pads, converted }, or null
+     if no pads have changed. kit is what backend saves take. */
+  async function pending() {
+    if (!kit.changes.size) return null;
+    silence();
+    const prepared = new Map(); // source key -> { name, file, bytes, frames }
+    const usedNames = new Set();
+    const pads = [];
+    let converted = 0;
+    for (const [pad, change] of [...kit.changes].sort((a, b) => a[0] - b[0])) {
+      if (change.type === "from") pads.push({ pad, from: change.pad });
+      else if (change.type === "clear") pads.push({ pad, clear: true });
       else {
-        markSaved(saved, keys);
-        await openProject(saved.path);
+        let ready = prepared.get(change.key);
+        if (!ready) {
+          const made = await prepare(change);
+          if (made.converted) converted += 1;
+          // Two different files with the same name get different names here.
+          let { name: sampleName, file } = change;
+          for (let n = 2; usedNames.has(file.toLowerCase()); n += 1) {
+            sampleName = `${change.name}-${n}`;
+            file = `${sampleName}.wav`;
+          }
+          usedNames.add(file.toLowerCase());
+          ready = { name: sampleName, file, bytes: made.bytes, frames: made.frames };
+          prepared.set(change.key, ready);
+        }
+        pads.push({ pad, sample: { name: ready.name, file: ready.file, frames: ready.frames } });
       }
-      const changed = pads.length;
-      const how = converted ? ` ${converted} sample(s) were converted to 44.1 kHz WAV for the MPC.` : "";
-      say(`Saved the kit as ${saved.name} in ${libraryPlace()}, with ${changed} pad(s) changed.${how} Use Copy to card to put it on the MPC.`);
-      if (state.cardMounted && window.confirm(`Copy ${saved.name} to the card now? Its samples go with it.`)) {
-        await copyToCard();
-      }
-    } catch (error) {
-      say(error.message, true);
-    } finally {
-      button.disabled = false;
-      renderPads();
     }
+    return {
+      kit: { track: track().name, pads, files: [...prepared.values()].map((item) => ({ name: item.file, bytes: item.bytes })) },
+      pads: pads.length,
+      converted,
+    };
+  }
+
+  // After the kit is saved into a project, its pads are the project's own.
+  function saved() {
+    kit.changes.clear();
+    kit.history = [];
+    kit.future = [];
+    for (const key of kit.buffers.keys()) if (key.startsWith("project:")) kit.buffers.delete(key);
+    renderPads();
+  }
+
+  // What a pad holds if the kit changed it and that isn't saved yet: its sample's name, or
+  // "" if it was emptied. null if it's as the project has it.
+  function sampleOn(pad) {
+    const change = kit.changes.get(pad);
+    return change ? padNow(pad).sample : null;
   }
 
   /* ---------- Sample browser ---------- */
@@ -918,10 +894,13 @@ const Kit = (() => {
     const pill = el("kit-changes");
     pill.textContent = count ? `${count} pad(s) changed, not saved` : "No changes";
     pill.className = count ? "pill warn" : "pill";
+    // The page's Save buttons know about the kit's changes too.
+    if (typeof updateFileButtons === "function" && state.view) updateFileButtons();
     const save = el("kit-save");
-    save.disabled = !count;
+    save.disabled = isBlank() ? !count : el("project-save").disabled;
     save.title = isBlank() ? "Saves a new project in your library with these pads, your patterns, and the new samples in its folder"
-      : "Saves a new project in your library: this project with these pads, and the new samples in its folder. The original isn't changed.";
+      : `Saves these pads and your patterns into ${state.projectName}, with the new samples in its folder. The previous version is kept as a backup. (Cmd+S)`;
+    el("kit-save-as").disabled = isBlank() ? !count : el("project-save-as").disabled;
   }
 
   /* ---------- Tabs ---------- */
@@ -1138,7 +1117,8 @@ const Kit = (() => {
     el("kit-pad-revert").addEventListener("click", () => revertPad());
     el("kit-undo").addEventListener("click", () => undo());
     el("kit-empty").addEventListener("click", emptyAll);
-    el("kit-save").addEventListener("click", save);
+    el("kit-save").addEventListener("click", () => saveProject());
+    el("kit-save-as").addEventListener("click", () => saveProjectAs());
   }
 
   async function init() {
@@ -1194,5 +1174,9 @@ const Kit = (() => {
 
   const selectedPad = () => padName(kit.selected);
 
-  return { init, output, place, preload, projectChanged, selectedPad, isOpen: () => kit.tab === "kit" };
+  return {
+    init, output, pending, place, preload, projectChanged, sampleOn, saved, selectedPad,
+    hasChanges: () => kit.changes.size > 0,
+    isOpen: () => kit.tab === "kit",
+  };
 })();

@@ -319,7 +319,7 @@ const Sounds = (() => {
       const made = await wavFile();
       if (!made) return;
       const pad = Kit.place(made.file);
-      say(`Put "${made.name}" on pad ${pad}. Save the kit in the Kit tab to keep it.`);
+      say(`Put "${made.name}" on pad ${pad}. Save (Cmd+S) to keep it in the project.`);
       renderHead();
     } catch (error) {
       say(`Could not put it on a pad: ${error.message}`, true);

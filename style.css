@@ -674,3 +674,7 @@ body:not(.sounds-mode) .sounds-only { display: none !important; }
 @media (max-width: 760px) {
   .sounds { grid-template-rows: auto; }
 }
+
+/* A pad the Kit tab has changed, shown in the grid until the kit is saved. */
+.pad.kit-unsaved .name { color: var(--warn); font-style: italic; }
+.pad.kit-unsaved .name::after { content: " *"; }

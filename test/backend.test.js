@@ -450,3 +450,53 @@ test("a library folder that can't be found says so, and choosing one again works
   await backend.save({ path: "", base: await projectBytes(), name: "new", edits: [] });
   assert.ok((await names(found)).includes("new.xpj"));
 });
+
+test("saving in place keeps a kit in the same project, with its new samples in its folder", async () => {
+  await backend.setCard(cardRoot);
+  const opened = await backend.open({ path: "card:song" });
+  const snare = text("RIFF snare");
+  const saved = await backend.saveInPlace({
+    path: opened.path,
+    edits: [],
+    kit: {
+      track: "Drum 001",
+      pads: [
+        { pad: 1, sample: { name: "Snare", file: "Snare.wav", frames: 100 } },
+        { pad: 0, sample: { name: "kick", file: "kick.wav", frames: 50 } },
+      ],
+      files: [{ name: "Snare.wav", bytes: snare }, { name: "kick.wav", bytes: text("RIFF other kick") }],
+    },
+  });
+  assert.equal(saved.path, "library:song");
+  const data = await library.getDirectoryHandle("song_[ProjectData]");
+  assert.deepEqual(await names(data), ["Snare.wav", "kick-2.wav", "kick.wav"]);
+  assert.deepEqual(await read(data, "kick.wav"), text("RIFF"), "the project's own sample is kept");
+  const pads = Xpj.view(await Xpj.parse(await read(library, "song.xpj"))).tracks[0].pads;
+  assert.equal(pads[1].sample, "Snare");
+  assert.equal(pads[0].file, "kick-2.wav");
+  const backupDir = await library.getDirectoryHandle("backups");
+  assert.ok((await names(backupDir)).some((n) => /^song-\d+\.xpj$/.test(n)));
+  // Saving again with the same sample reuses it.
+  await backend.saveInPlace({
+    path: saved.path, edits: [],
+    kit: { track: "Drum 001", pads: [{ pad: 2, sample: { name: "Snare", file: "Snare.wav", frames: 100 } }], files: [{ name: "Snare.wav", bytes: snare }] },
+  });
+  assert.deepEqual(await names(data), ["Snare.wav", "kick-2.wav", "kick.wav"]);
+  assert.equal(Xpj.view(await Xpj.parse(await read(library, "song.xpj"))).tracks[0].pads[2].file, "Snare.wav");
+});
+
+test("saving a kit to the card puts its new samples on the card and in the library", async () => {
+  await backend.setCard(cardRoot);
+  const opened = await backend.open({ path: "card:song" });
+  const clap = text("RIFF clap");
+  await backend.saveToCard({
+    path: opened.path, edits: [],
+    kit: { track: "Drum 001", pads: [{ pad: 5, sample: { name: "Clap", file: "Clap.wav", frames: 10 } }], files: [{ name: "Clap.wav", bytes: clap }] },
+  });
+  const cardData = await card.getDirectoryHandle("song_[ProjectData]");
+  assert.deepEqual(await names(cardData), ["Clap.wav", "kick.wav"], "the hidden ._ file is tidied too");
+  assert.deepEqual(await read(cardData, "Clap.wav"), clap);
+  assert.deepEqual(await read(await library.getDirectoryHandle("song_[ProjectData]"), "Clap.wav"), clap);
+  const pads = Xpj.view(await Xpj.parse(await read(card, "song.xpj"))).tracks[0].pads;
+  assert.equal(pads[5].file, "Clap.wav");
+});
