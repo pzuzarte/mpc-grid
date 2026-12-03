@@ -493,14 +493,21 @@ const Xpj = (() => {
     }
   }
 
-  // The project's list of samples, which the MPC loads with it.
-  function addSampleEntry(project, { name, file }) {
-    const samples = project.data.samples || (project.data.samples = []);
-    if (samples.some((entry) => entry.path === file)) return;
-    samples.push({
-      version: 1, name, path: file, loadImpl: 0,
-      metadata: { tempo: toFloat(0), rootNote: 60, tune: toFloat(0), key: "C Major" },
-    });
+  /* The lists of samples the MPC loads with the project: the project's own, and the drum
+     track's. A one-shot's tempo is written as 20.0, as the MPC does for drum hits. */
+  const ONE_SHOT_TEMPO = 20;
+  const EMPTY_PAD_TEMPO = 120;
+
+  function addSampleEntry(project, track, { name, file }) {
+    const lists = [project.data.samples || (project.data.samples = [])];
+    if (Array.isArray(track.samples)) lists.push(track.samples);
+    for (const samples of lists) {
+      if (samples.some((entry) => entry.path === file)) continue;
+      samples.push({
+        version: 1, name, path: file, loadImpl: 0,
+        metadata: { tempo: toFloat(ONE_SHOT_TEMPO), rootNote: 60, tune: toFloat(0), key: "C Major" },
+      });
+    }
   }
 
   function setKit(project, { track: trackName, pads }) {
@@ -519,6 +526,8 @@ const Xpj = (() => {
       }
       const layers = instruments[pad].layersv || [];
       for (const layer of layers) emptyLayer(layer);
+      // The MPC sets a pad's tempo from its sample, and an empty pad has 120.0.
+      if ("tempo" in instruments[pad]) instruments[pad].tempo = toFloat(change.clear ? EMPTY_PAD_TEMPO : ONE_SHOT_TEMPO);
       if (change.clear) continue;
       const { name, file, frames } = change.sample || {};
       if (!name || !file || !Number.isInteger(frames) || frames < 1 || !layers[0]) {
@@ -530,7 +539,7 @@ const Xpj = (() => {
         Start: 0, End: frames - 1, LoopStart: 0, LoopMode: 1, PulsePosition: 0,
         LoopCrossfadeLength: 0, LoopCrossfadeType: 0,
       };
-      addSampleEntry(project, { name, file });
+      addSampleEntry(project, track, { name, file });
     }
   }
 

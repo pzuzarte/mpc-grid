@@ -492,10 +492,6 @@ const Kit = (() => {
   }
 
   async function save() {
-    if (isBlank()) {
-      say("Choose a project in the Project menu first. The kit is saved as a new copy of it, with these pads.", true);
-      return;
-    }
     if (!kit.changes.size) {
       say("No pads have changed yet. Put samples on some pads first.");
       return;
@@ -504,7 +500,8 @@ const Kit = (() => {
       say("This project's format couldn't be reproduced exactly, so it can't be saved.", true);
       return;
     }
-    const name = window.prompt("Save the kit as a new project called", nextSaveName(state.projectName));
+    const fromBlank = isBlank();
+    const name = window.prompt("Save the kit as a new project called", fromBlank ? "New kit" : nextSaveName(state.projectName));
     if (name === null || !name.trim()) return;
     const button = el("kit-save");
     button.disabled = true;
@@ -540,7 +537,7 @@ const Kit = (() => {
       const keys = savableKeys();
       await flushDraft();
       const saved = await backend.save({
-        path: state.path,
+        ...(await saveBase()),
         name: name.trim(),
         edits: editsFor(keys),
         kit: {
@@ -549,11 +546,14 @@ const Kit = (() => {
           files: [...prepared.values()].map((item) => ({ name: item.file, bytes: item.bytes })),
         },
       });
-      markSaved(saved, keys);
       kit.changes.clear();
       kit.history = [];
       kit.future = [];
-      await openProject(saved.path);
+      if (fromBlank) await leaveBlank(saved);
+      else {
+        markSaved(saved, keys);
+        await openProject(saved.path);
+      }
       const changed = pads.length;
       const how = converted ? ` ${converted} sample(s) were converted to 44.1 kHz WAV for the MPC.` : "";
       say(`Saved the kit as ${saved.name} in ${libraryPlace()}, with ${changed} pad(s) changed.${how} Use Copy to card to put it on the MPC.`);
@@ -915,8 +915,8 @@ const Kit = (() => {
     pill.textContent = count ? `${count} pad(s) changed, not saved` : "No changes";
     pill.className = count ? "pill warn" : "pill";
     const save = el("kit-save");
-    save.disabled = !count || isBlank();
-    save.title = isBlank() ? "Choose a project in the Project menu first: the kit is saved as a new copy of it"
+    save.disabled = !count;
+    save.title = isBlank() ? "Saves a new project in your library with these pads, your patterns, and the new samples in its folder"
       : "Saves a new project in your library: this project with these pads, and the new samples in its folder. The original isn't changed.";
   }
 

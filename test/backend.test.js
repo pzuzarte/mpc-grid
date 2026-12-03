@@ -411,3 +411,20 @@ test("a kit sample already in the project's folder isn't copied again", async ()
   });
   assert.deepEqual(await names(await library.getDirectoryHandle("same_[ProjectData]")), ["kick.wav"]);
 });
+
+test("patterns and a kit made with no project open are saved as a new project from a blank one", async () => {
+  const notes = [{ time: 0, note: 36, velocity: 1, length: 120, probability: 100 }];
+  const saved = await backend.save({
+    path: "",
+    base: await projectBytes(),
+    name: "fresh",
+    edits: [{ sequence: 0, track: "Pads", notes, create: true }, { sequence: 3, track: "Pads", notes, create: true }],
+    kit: { track: "Pads", pads: [{ pad: 2, sample: { name: "Clap", file: "Clap.wav", frames: 10 } }], files: [{ name: "Clap.wav", bytes: text("RIFF clap") }] },
+  });
+  assert.equal(saved.path, "library:fresh");
+  const view = Xpj.view(await Xpj.parse(await read(library, "fresh.xpj")));
+  assert.deepEqual(view.sequences.find((s) => s.key === 0).notes["Drum 001"], notes);
+  assert.deepEqual(view.sequences.find((s) => s.key === 3).notes["Drum 001"], notes);
+  assert.equal(view.tracks[0].pads[2].sample, "Clap");
+  assert.deepEqual(await names(await library.getDirectoryHandle("fresh_[ProjectData]")), ["Clap.wav"]);
+});

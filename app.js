@@ -22,7 +22,7 @@ const MIN_CELL_PX = 14; // Below this, steps are too small to click reliably.
 const DENSE_CELL_PX = 22;
 const LAST_PROJECT_KEY = "mpc-grid-last-project";
 const NO_PROJECT_MESSAGE =
-  "No project open, so sample names aren't available. Choose a project to see them.";
+  "No project open. Choose one to see its sample names, or use Save as to make a new project.";
 
 const $ = (id) => document.getElementById(id);
 
@@ -437,13 +437,42 @@ function markSaved(saved, keys) {
   $("save-name").value = nextSaveName(saved.name);
 }
 
+/* With no project open, patterns and kits are saved into a new project made from a blank
+   one that comes with this page: empty pads, no samples, and one empty sequence. */
+const BLANK_PROJECT = "blank.xpj?v=202612021600";
+async function blankProject() {
+  const response = await fetch(BLANK_PROJECT);
+  if (!response.ok) throw new Error("Couldn't load the blank project. Check the connection and try again.");
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+// What to save from: the open project, or the blank one.
+async function saveBase() {
+  return isBlank() ? { path: "", base: await blankProject() } : { path: state.path };
+}
+
+// After saving the blank pads into a new project, it's opened, and the blank pads start empty again.
+async function leaveBlank(saved) {
+  window.clearTimeout(state.draftTimer);
+  state.draftTimer = null;
+  await backend.writeDraft({ name: BLANK_DRAFT, draft: null });
+  state.path = BLANK_PATH;
+  await openProject(saved.path);
+}
+
 async function saveCopy() {
   const keys = savableKeys();
+  const fromBlank = isBlank();
   try {
     await flushDraft();
     const saved = await backend.save({
-      path: state.path, name: $("save-name").value, edits: editsFor(keys),
+      ...(await saveBase()), name: $("save-name").value, edits: editsFor(keys),
     });
+    if (fromBlank) {
+      await leaveBlank(saved);
+      setStatus(`Saved your patterns as a new project, ${saved.name}, in ${libraryPlace()}. Use Copy to card to put it on the MPC.`);
+      return;
+    }
     markSaved(saved, keys);
     state.onCard = false; // A new project isn't on the card until it's copied there.
     await refreshProjects();
@@ -528,8 +557,11 @@ function updateFileButtons() {
   const hasProject = !isBlank();
   const changed = savableKeys().length > 0;
   const canSave = hasProject && changed && state.view.canSave !== false;
-  $("project-save").disabled = !canSave;
-  $("project-save-as").disabled = !canSave;
+  // With no project open, Save as makes a new one, and Save does too once there are patterns.
+  $("project-save").disabled = hasProject ? !canSave : !hasChanges();
+  $("project-save-as").disabled = hasProject ? !canSave : false;
+  $("project-save-as").title = hasProject ? "Save your changes as a new project in your library, with a name you choose (Cmd+Shift+S)"
+    : "Save these patterns as a new project in your library, with empty pads, ready for the MPC (Cmd+Shift+S)";
   $("to-card").disabled = !hasProject || !state.cardMounted;
   $("to-card").title = !state.cardMounted ? "Enter SD Card Access mode on the MPC and connect the card first"
     : "Write this project as it is here, unsaved changes included, to the card under its own name, replacing one of that name there";
@@ -537,7 +569,7 @@ function updateFileButtons() {
   const label = $("pattern-name");
   label.textContent = hasProject ? state.projectName : "No project";
   label.classList.toggle("untitled", !hasProject);
-  label.title = !hasProject ? "Choose a project in the Project menu to save patterns into it."
+  label.title = !hasProject ? "No project is open. Save as makes a new one from these patterns, or choose one in the Project menu."
     : state.onCard && state.cardMounted ? `Save puts your changes into ${state.projectName} on the card.`
       : state.onCard ? `Save keeps your changes in your library. With the card connected, Save puts them on the card too.`
         : `Save puts your changes into ${state.projectName} in your library.`;
@@ -547,7 +579,7 @@ function updateFileButtons() {
 // otherwise in the library, keeping a backup either way.
 async function saveProject() {
   if (isBlank()) {
-    setStatus("Choose a project in the Project menu first. Patterns are saved into a project.", true);
+    await saveProjectAs();
     return;
   }
   if (!savableKeys().length) {
@@ -575,11 +607,7 @@ async function saveProject() {
 
 // Save as makes a new project in the library, with a name you choose.
 async function saveProjectAs() {
-  if (isBlank()) {
-    setStatus("Choose a project in the Project menu first. Patterns are saved into a project.", true);
-    return;
-  }
-  const name = window.prompt("Save as a new project called", nextSaveName(state.projectName));
+  const name = window.prompt("Save as a new project called", isBlank() ? "New project" : nextSaveName(state.projectName));
   if (name === null || !name.trim()) return;
   $("save-name").value = name.trim();
   await saveCopy();

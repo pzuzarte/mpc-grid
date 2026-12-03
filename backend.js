@@ -122,7 +122,7 @@ const Backend = (() => {
     }
     try {
       const destData = await destDir.getDirectoryHandle(dataName(stem), { create: true });
-      const sourceData = await childDir(sourceDir, dataName(sourceStem));
+      const sourceData = sourceDir && await childDir(sourceDir, dataName(sourceStem));
       if (sourceData) await copyFolder(sourceData, destData);
       // New samples, such as a kit's.
       for (const file of files) {
@@ -380,7 +380,7 @@ const Backend = (() => {
     /* A kit's new samples get names not already used in the project's folder, unless
        the same file is there already. Pads are pointed at the names used. */
     async function kitFiles(stem, kit) {
-      const data = await childDir(library, dataName(stem));
+      const data = stem === null ? null : await childDir(library, dataName(stem));
       const taken = new Map();
       if (data) for (const name of await entryNames(data)) taken.set(name.toLowerCase(), name);
       const files = [];
@@ -423,21 +423,38 @@ const Backend = (() => {
       return readBytes(handle);
     }
 
-    async function save({ path, name, edits, kit }) {
+    /* Saves edits, and a kit, as a new project in the library. It starts from a library
+       project, or from base: the bytes of a blank project, for patterns and kits made with
+       no project open. */
+    async function save({ path, name, edits, kit, base }) {
       await ensureLibrary();
-      const { place, stem } = splitPath(path);
-      if (place !== "library") throw new XpjLib.XpjError("Only library projects can be saved.");
       const newStem = XpjLib.cleanName(name);
-      const file = await childFile(library, xpjName(stem));
-      if (!file) throw new XpjLib.XpjError("That project is no longer available.");
-      const project = await XpjLib.parse(await readBytes(file));
+      let stem = null;
+      let project;
+      if (base) {
+        project = await XpjLib.parse(base);
+        // The blank pads' track becomes the project's drum track, and its sequences fill
+        // the slots the blank project already has.
+        const drum = XpjLib.view(project).tracks[0]?.name;
+        if (!drum) throw new XpjLib.XpjError("The blank project has no drum track.");
+        const have = new Set(project.data.sequences.map((sequence) => sequence.key));
+        edits = (edits || []).map((edit) => ({ ...edit, track: drum, create: Boolean(edit.create) && !have.has(edit.sequence) }));
+        if (kit) kit = { ...kit, track: drum };
+      } else {
+        const where = splitPath(path);
+        if (where.place !== "library") throw new XpjLib.XpjError("Only library projects can be saved.");
+        stem = where.stem;
+        const file = await childFile(library, xpjName(stem));
+        if (!file) throw new XpjLib.XpjError("That project is no longer available.");
+        project = await XpjLib.parse(await readBytes(file));
+      }
       XpjLib.applyEdits(project, edits || []);
       const files = kit ? await kitFiles(stem, kit) : [];
       if (kit) XpjLib.setKit(project, kit);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
-      await writeNewProject(library, stem, bytes, library, newStem, files);
-      await kv.remove(`draft:${stem}`);
+      await writeNewProject(stem === null ? null : library, stem, bytes, library, newStem, files);
+      if (stem !== null) await kv.remove(`draft:${stem}`);
       return { path: `library:${newStem}`, name: newStem };
     }
 

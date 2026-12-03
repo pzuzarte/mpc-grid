@@ -327,6 +327,7 @@
     <ul>
       <li><b>Save</b> (Cmd+S) puts your changes into the same project, under the same name. With the card connected in SD mode and the project on it, that's the project on the card, and your library's copy is updated too. Otherwise it's your library's copy, and the next Save with the card connected puts it on the card. If the project was also changed on the MPC in between, the page won't overwrite it, and says so. The previous version is always kept as a backup in your library, and samples aren't touched.</li>
       <li><b>Save as&hellip;</b> (Cmd+Shift+S) asks for a name and makes a new project in your library, leaving the original alone. Enter SD mode and click <b>Copy to card</b> to put it on the card.</li>
+      <li>With <b>No project</b> open, Save and Save as make a brand new project from your patterns, with empty pads and no samples, so you don't need the card or the MPC to start one. Add sounds on the Kit tab, or on the MPC.</li>
       <li><b>Copy to card</b>, at the bottom, writes the project as it is in the editor, unsaved changes included, to the card under its own name. If the card already has a project of that name, it's replaced, and the card's version is kept as a backup in your library first. Samples are copied too, and any already on the card are kept.</li>
       <li>An MPC project is a file with a folder of samples beside it, so it's saved into your library rather than with the Mac's Save dialog, which saves single files.</li>
       <li>Then eject the card, press <kbd>B1</kbd>, and load the project on the MPC. Sequence slots 1-16 match pads 1-16 in the MPC's Sequence Mode.</li>
@@ -337,7 +338,7 @@
     <h3>Build a drum kit</h3>
     <p>The <b>Kit</b> tab at the top puts samples from this computer on the pads, laid out as on the MPC Sample: 16 pads to a bank, pad 1 at the bottom left, and banks A-H. Open it straight away with <code>#kit</code> at the end of the page's address.</p>
     <ol>
-      <li>Open the project the kit is for in the Project menu. Its pads show the samples it has now.</li>
+      <li>Open the project the kit is for in the Project menu, and its pads show the samples it has now. Or start with "No project" for empty pads: the kit is then saved as a brand new project, with no card or MPC needed.</li>
       <li>Click <b>Choose samples folder</b> and pick the folder your samples are in. Only this page reads it, and nothing is uploaded. On later visits the browser may ask again: click <b>Allow samples folder</b>.</li>
       <li>Click a folder to open it, and a sample to hear it. The arrow keys move up and down the list and play each sample, with Auto-play on, and Right and Left go into and out of folders. The search box finds samples in every folder below.</li>
       <li>Click a pad to select it and hear it. Press <kbd>Enter</kbd>, double-click a sample or click <b>Load to pad</b> to put the sample on the selected pad and move to the next pad, so you can fill pads one after another. Or drag a sample onto any pad, or drop files from the Finder onto a pad: several fill the pads from there on. <b>Fill pads from here</b> puts the selected sample and the ones after it on the pads, to the end of the bank.</li>
@@ -380,7 +381,7 @@
     <h3>Buttons and settings</h3>
     <table>
       <tbody>
-        <tr><th scope="row">Project</th><td>Choose a project. "No project" gives you blank pads for live playing, but those patterns can't be saved into a project.</td></tr>
+        <tr><th scope="row">Project</th><td>Choose a project. "No project" gives you blank pads, and Save as turns what you make there into a new project.</td></tr>
         <tr><th scope="row">Connect card</th><td>Choose the card folder. The badge beside it shows whether the card is available.</td></tr>
         <tr><th scope="row">Sequence 1-16</th><td>Switch patterns, or click an empty slot to start one. Drag a pattern onto an empty slot to move it there. Duplicate copies it instead. During playback, the new slot starts when the current loop ends.</td></tr>
         <tr><th scope="row">Play</th><td>Play the pattern on the MPC, looping. Don't press play on the MPC as well.</td></tr>
@@ -419,15 +420,15 @@
     </ul>
   </div>
 </dialog>
-<script src="xpj.js?v=202612021500"></script>
-<script src="backend.js?v=202612021200"></script>
+<script src="xpj.js?v=202612021600"></script>
+<script src="backend.js?v=202612021600"></script>
 <script src="sync.js?v=202611251200"></script>
 <script src="recorder.js?v=202611251200"></script>
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="samples.js?v=202612021200"></script>
-<script src="kit.js?v=202612021500"></script>
-<script src="app.js?v=202612021510"></script>
+<script src="kit.js?v=202612021600"></script>
+<script src="app.js?v=202612021600"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

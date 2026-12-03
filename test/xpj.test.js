@@ -319,3 +319,15 @@ test("pitch movements are whole semitones or cents around the centre", async () 
     { time: 0, note: 36, parameter: PITCH.coarse, value: 0.51 },
   ] }]), /whole semitone/);
 });
+
+test("the blank project has empty pads, no samples and one empty sequence", async () => {
+  const bytes = new Uint8Array(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "blank.xpj")));
+  const project = await Xpj.parse(bytes);
+  assert.equal(project.lossless, true);
+  const view = Xpj.view(project);
+  assert.equal(view.tracks.length, 1);
+  assert.equal(view.tracks[0].pads.length, 128);
+  assert.ok(view.tracks[0].pads.every((pad) => !pad.sample));
+  assert.deepEqual(project.data.samples, []);
+  assert.deepEqual(view.sequences.map((s) => Object.values(s.notes).flat().length), [0]);
+});
