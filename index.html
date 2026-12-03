@@ -242,7 +242,7 @@
       <button id="snd-keep" type="button" title="Keeps this sound in the list, to make again later">Keep</button>
       <div class="spacer"></div>
       <button id="snd-save" type="button" data-icon="save-as" title="Saves the sound as a 24-bit 44.1 kHz WAV file">Save WAV&hellip;</button>
-      <button id="snd-place" class="primary" type="button" title="Puts the sound on the Kit tab's selected pad, then selects the next pad">Put on pad</button>
+      <button id="snd-place" class="primary" type="button" title="Puts the sound on the first empty pad from the one selected in the Kit tab">Put on pad</button>
     </div>
   </div>
   <div class="kit-panel snd-side">
@@ -263,7 +263,7 @@
     <div id="snd-kept" class="snd-kept"></div>
   </div>
 </section>
-<p class="hint sounds-only">Pick a type, move the sliders, and the sound is made again and played. Enter: hear it. 1-8: hear a variation and carry on from it. Cmd+Z: back to the sound before. Put on pad sends it to the selected pad in the Kit tab. Cmd+S saves it into the project.</p>
+<p class="hint sounds-only">Pick a type, move the sliders, and the sound is made again and played. Enter: hear it. 1-8: hear a variation and carry on from it. Cmd+Z: back to the sound before. Put on pad sends it to the next empty pad. Cmd+S saves it into the project.</p>
 
 <div id="note-editor" class="note-editor" role="dialog" aria-labelledby="editor-title" hidden>
   <h2 id="editor-title"></h2>
@@ -405,7 +405,7 @@
       <li>Each sound has a <b>seed</b>, which makes its random parts. The same type, settings and seed always make the same sound. <b>New seed</b> keeps the settings and gives a slightly different take, <b>Random</b> tries random settings, and <b>Reset</b> puts the settings back. Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>) goes back to the sound before.</li>
       <li><b>Make variations</b> makes 8 sounds near the current one, on the pads at the right. <b>How different</b> sets how far they may stray. Click one, or press <kbd>1</kbd>-<kbd>8</kbd>, to hear it and carry on from it, then make variations of that, and so on.</li>
       <li><b>Keep</b> adds the sound to Kept sounds, with a name. Click a kept sound to make it again. Star your favourites, tag them, and filter the list with the tags or the search box. Kept sounds are remembered in this browser.</li>
-      <li><b>Put on pad</b> puts the sound on the pad selected in the Kit tab, as a 24-bit 44.1 kHz WAV, and selects the next pad. Save the project (<kbd>Cmd</kbd>+<kbd>S</kbd>) to keep it. <b>Save WAV&hellip;</b> saves the sound as a file instead, to use anywhere.</li>
+      <li><b>Put on pad</b> puts the sound on the first empty pad, starting from the pad selected in the Kit tab, as a 24-bit 44.1 kHz WAV. It never replaces a sample already on a pad: the button names the pad it will use. Save the project (<kbd>Cmd</kbd>+<kbd>S</kbd>) to keep it. <b>Save WAV&hellip;</b> saves the sound as a file instead, to use anywhere.</li>
     </ol>
     <p>Keys on the Kit tab: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> play pads 1-4, <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> pads 5-8, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> pads 9-12 and <kbd>1</kbd>-<kbd>4</kbd> pads 13-16, as in the MPC software, and <kbd>Shift</kbd>+<kbd>1</kbd>-<kbd>8</kbd> switch banks. You hear pads from this computer, not the MPC, until the kit is saved and loaded there. To hear your patterns on the kit, choose <b>This computer (kit sounds)</b> in the Output menu and press Play.</p>
     <p class="help-warning">Kits saved this way haven't been loaded on an MPC Sample yet. Check a saved kit on the MPC before relying on it, and keep the original project.</p>
@@ -488,10 +488,10 @@
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="samples.js?v=202612021200"></script>
-<script src="kit.js?v=202612031500"></script>
+<script src="kit.js?v=202612032100"></script>
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031900"></script>
-<script src="sounds.js?v=202612031900"></script>
+<script src="sounds.js?v=202612032100"></script>
 <script src="app.js?v=202612032000"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.

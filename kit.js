@@ -1158,24 +1158,43 @@ const Kit = (() => {
     silence();
     for (const key of kit.buffers.keys()) if (key.startsWith("project:")) kit.buffers.delete(key);
     if (el("kit-pads")) renderPads();
+    Sounds.padsChanged();
     if (state.output?.isKit) preload();
   }
 
   /* Puts a sound from elsewhere (the Sounds tab) on the selected pad, and selects the
      next one. Gives the pad's name. */
+  // The first empty pad from this one on, going round to A01 after H16, or -1 if all are full.
+  function emptyFrom(start) {
+    for (let i = 0; i < PAD_COUNT; i += 1) {
+      const pad = (start + i) % PAD_COUNT;
+      if (!padNow(pad).sample) return pad;
+    }
+    return -1;
+  }
+
+  /* Puts a sound from elsewhere (the Sounds tab) on the first empty pad from the
+     selected one, so no sample is replaced, and selects the next empty pad. Gives the
+     pad's name, or null if every pad has a sample. */
   function place(file) {
-    const pad = kit.selected;
+    const pad = emptyFrom(kit.selected);
+    if (pad < 0) return null;
     snapshot();
     loadOnto(pad, file, "made");
-    if (pad + 1 < PAD_COUNT) selectPad(pad + 1);
+    const next = emptyFrom(pad + 1);
+    selectPad(next < 0 ? pad : next);
     renderPads();
     return padName(pad);
   }
 
-  const selectedPad = () => padName(kit.selected);
+  // The pad place() would use next, or null if every pad has a sample.
+  function nextEmptyPad() {
+    const pad = emptyFrom(kit.selected);
+    return pad < 0 ? null : padName(pad);
+  }
 
   return {
-    init, output, pending, place, preload, projectChanged, sampleOn, saved, selectedPad,
+    init, nextEmptyPad, output, pending, place, preload, projectChanged, sampleOn, saved,
     hasChanges: () => kit.changes.size > 0,
     isOpen: () => kit.tab === "kit",
   };

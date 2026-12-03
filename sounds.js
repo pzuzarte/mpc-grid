@@ -319,6 +319,11 @@ const Sounds = (() => {
       const made = await wavFile();
       if (!made) return;
       const pad = Kit.place(made.file);
+      if (!pad) {
+        say("Every pad has a sample. Empty one in the Kit tab first.", true);
+        renderHead();
+        return;
+      }
       say(`Put "${made.name}" on pad ${pad}. Save (Cmd+S) to keep it in the project.`);
       renderHead();
     } catch (error) {
@@ -416,8 +421,12 @@ const Sounds = (() => {
     el("snd-seed").textContent = `Seed ${sound.seed}`;
     el("snd-keep").disabled = Boolean(sound.keptId);
     el("snd-keep").textContent = sound.keptId ? "Kept" : "Keep";
-    const pad = typeof Kit.selectedPad === "function" ? Kit.selectedPad() : "";
-    el("snd-place").textContent = `Put on pad ${pad}`;
+    const pad = Kit.nextEmptyPad();
+    const place = el("snd-place");
+    place.textContent = pad ? `Put on pad ${pad}` : "All pads full";
+    place.disabled = !pad;
+    place.title = pad ? `Puts the sound on ${pad}, the first empty pad from the one selected in the Kit tab, so no sample is replaced`
+      : "Every pad has a sample. Empty one in the Kit tab first.";
     el("snd-undo").disabled = !snd.history.length;
   }
 
@@ -604,5 +613,10 @@ const Sounds = (() => {
     current().catch(() => {});
   }
 
-  return { init, shown };
+  // The pads changed (another project opened): the Put on pad button names the pad it'll use.
+  function padsChanged() {
+    if (snd.ready) renderHead();
+  }
+
+  return { init, padsChanged, shown };
 })();
