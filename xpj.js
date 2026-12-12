@@ -552,6 +552,15 @@ const Xpj = (() => {
     return cleaned;
   }
 
+  /* The samples on a project's drum pads, to load its kit into another project:
+     [{ pad, name, file }], where file is in the project's DATA_SUFFIX folder. */
+  function kitSamples(project) {
+    const track = project.data.tracks.find(isDrumTrack);
+    if (!track) return [];
+    return padRows(track).filter((row) => row.sample)
+      .map((row) => ({ pad: row.pad, name: row.sample, file: row.file || `${row.sample}.wav` }));
+  }
+
   return {
     DATA_SUFFIX,
     FILTER,
@@ -566,6 +575,7 @@ const Xpj = (() => {
     cleanName,
     clips,
     findSequence,
+    kitSamples,
     parse,
     serialise,
     setAutomation,

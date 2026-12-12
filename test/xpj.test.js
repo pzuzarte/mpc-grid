@@ -331,3 +331,17 @@ test("the blank project has empty pads, no samples and one empty sequence", asyn
   assert.deepEqual(project.data.samples, []);
   assert.deepEqual(view.sequences.map((s) => Object.values(s.notes).flat().length), [0]);
 });
+
+test("kitSamples lists the samples on a project's pads, with their files", async () => {
+  const project = await makeProject();
+  assert.deepEqual(Xpj.kitSamples(project), [{ pad: 0, name: "Kick", file: "Kick.wav" }]);
+  const pads = project.data.tracks[0].program.drum.instruments;
+  pads[5].layersv = [{ sampleName: "", sampleFile: "" }, { sampleName: "Snare 2", sampleFile: "Snare 2.WAV" }];
+  assert.deepEqual(Xpj.kitSamples(project).map((item) => [item.pad, item.file]), [[0, "Kick.wav"], [5, "Snare 2.WAV"]]);
+});
+
+test("kitSamples of a project with no drum track is empty", async () => {
+  const project = await makeProject();
+  project.data.tracks = [];
+  assert.deepEqual(Xpj.kitSamples(project), []);
+});

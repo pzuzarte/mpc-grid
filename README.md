@@ -73,6 +73,12 @@ Sample from samples on your computer:
 - The pads are laid out as on the MPC, in banks A-H. Press Enter or drag a sample
   onto a pad, or drop files from the Finder. Click a pad, or use the MPC
   software's keys (Z X C V, A S D F, Q W E R, 1 2 3 4), to hear it.
+- Projects (.xpj) in the samples folder show as kits. Double-click one, or press
+  Enter, to load its samples onto the pads they're on in that project, from its
+  `_[ProjectData]` folder. This is how to use the MPC Sample's factory kits: load a
+  factory kit on the MPC (Project menu, Load Project, Internal, Kits), save it to the
+  SD card, and copy it into your samples folder. Factory samples belong to Akai, so
+  keep them out of this repository.
 - Drag pads onto each other to swap them, or Alt-drag to copy. A swap moves the
   pads' notes and knob moves in every sequence too, so patterns keep their sounds.
 - Choose **This computer (kit sounds)** in the Output menu to hear your patterns

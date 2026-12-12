@@ -539,7 +539,7 @@ body:not(.kit-mode) .kit-only { display: none !important; }
 .kit-row:hover { background: var(--cell); }
 .kit-row[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
 .kit-row[aria-selected="true"] .kit-ext, .kit-row[aria-selected="true"] .kit-where, .kit-row[aria-selected="true"] .kit-icon { color: inherit; opacity: 0.8; }
-.kit-row.dir .kit-row-name { font-weight: 600; }
+.kit-row.dir .kit-row-name, .kit-row.kit .kit-row-name { font-weight: 600; }
 .kit-row.up { color: var(--muted); }
 .kit-icon { width: 14px; flex: none; color: var(--muted); text-align: center; }
 .kit-row-name { overflow: hidden; text-overflow: ellipsis; }

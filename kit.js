@@ -580,6 +580,58 @@ const Kit = (() => {
     return change ? padNow(pad).sample : null;
   }
 
+  /* ---------- Kits from other projects ---------- */
+
+  const isKit = (name) => /\.xpj$/i.test(name) && !name.startsWith("._");
+
+  /* Puts another project's kit on the pads, each sample on the pad it had there, and
+     empties the other pads. Its samples come from its own data folder beside it, as the
+     MPC saves them, so a factory kit saved to the card loads as it is. One Undo takes it
+     back off. The patterns aren't changed. */
+  async function loadKit(entry) {
+    const stem = entry.name.replace(/\.xpj$/i, "");
+    let samples;
+    let data;
+    try {
+      const project = await Xpj.parse(new Uint8Array(await (await entry.handle.getFile()).arrayBuffer()));
+      samples = Xpj.kitSamples(project);
+      data = await entry.dir.getDirectoryHandle(`${stem}${Xpj.DATA_SUFFIX}`).catch(() => null);
+    } catch (error) {
+      say(`Couldn't read ${entry.name}: ${error.message}`, true);
+      return;
+    }
+    if (!samples.length) {
+      say(`${stem} has no samples on its pads.`, true);
+      return;
+    }
+    if (!data) {
+      say(`${stem}'s samples weren't found: they should be in a folder called ${stem}${Xpj.DATA_SUFFIX} beside it.`, true);
+      return;
+    }
+    const where = `${entry.where ?? currentWhere()}/${stem}${Xpj.DATA_SUFFIX}`;
+    const found = [];
+    const missing = [];
+    for (const sample of samples) {
+      try {
+        found.push({ pad: sample.pad, file: await (await data.getFileHandle(sample.file)).getFile() });
+      } catch {
+        missing.push(sample.name);
+      }
+    }
+    if (!found.length) {
+      say(`None of ${stem}'s samples are in its ${Xpj.DATA_SUFFIX} folder.`, true);
+      return;
+    }
+    snapshot();
+    const loaded = new Set(found.map((item) => item.pad));
+    for (let pad = 0; pad < PAD_COUNT; pad += 1) if (!loaded.has(pad) && padNow(pad).sample) setChange(pad, { type: "clear" });
+    for (const { pad, file } of found) loadOnto(pad, file, where);
+    selectPad(found[0].pad);
+    renderPads();
+    const gone = missing.length ? ` ${missing.length} weren't found: ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? "..." : ""}.` : "";
+    say(`Loaded the ${stem} kit: ${found.length} sample(s) on their own pads, and the other pads emptied. Undo (Cmd+Z) puts your pads back; Save keeps it.${gone}`, Boolean(missing.length));
+  }
+
   /* ---------- Sample browser ---------- */
 
   const currentDir = () => (kit.trail.length ? kit.trail[kit.trail.length - 1].handle : kit.folder);
@@ -591,6 +643,7 @@ const Kit = (() => {
       if (name.startsWith(".")) continue;
       if (handle.kind === "directory") entries.push({ kind: "dir", name, handle });
       else if (Samples.isAudio(name)) entries.push({ kind: "file", name, handle });
+      else if (isKit(name)) entries.push({ kind: "kit", name, handle, dir });
       if (entries.length >= MOST_LISTED) break;
     }
     const order = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -700,6 +753,7 @@ const Kit = (() => {
             if (name.startsWith(".")) continue;
             if (handle.kind === "directory") queue.push({ dir: handle, where: where ? `${where}/${name}` : name });
             else if (Samples.isAudio(name)) found.push({ kind: "file", name, handle, where, text: `${where}/${name}`.toLowerCase() });
+            else if (isKit(name)) found.push({ kind: "kit", name, handle, dir, where, text: `${where}/${name}`.toLowerCase() });
           }
         } catch {
           // A folder that can't be read is skipped.
@@ -745,6 +799,7 @@ const Kit = (() => {
   async function activate(entry, { load = false } = {}) {
     if (!entry) return;
     if (entry.kind === "dir") await openFolder(entry);
+    else if (entry.kind === "kit") { if (load) await loadKit(entry); }
     else if (load) await loadEntry(entry);
     else hearEntry(entry);
   }
@@ -839,25 +894,32 @@ const Kit = (() => {
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(i === kit.cursor));
       row.dataset.index = i;
-      row.append(make("span", "kit-icon", entry.kind === "dir" ? "▸" : "♪"));
+      row.append(make("span", "kit-icon", entry.kind === "dir" ? "▸" : entry.kind === "kit" ? "▦" : "♪"));
       const dot = entry.name.lastIndexOf(".");
-      const label = make("span", "kit-row-name", entry.kind === "file" && dot > 0 ? entry.name.slice(0, dot) : entry.name);
-      if (entry.kind === "file" && dot > 0) label.append(make("span", "kit-ext", entry.name.slice(dot + 1).toLowerCase()));
+      const named = entry.kind !== "dir" && dot > 0;
+      const label = make("span", "kit-row-name", named ? entry.name.slice(0, dot) : entry.name);
+      if (named) label.append(make("span", "kit-ext", entry.kind === "kit" ? "kit" : entry.name.slice(dot + 1).toLowerCase()));
       row.append(label);
       if (kit.search && entry.where) row.append(make("span", "kit-where", entry.where));
       if (entry.kind === "file") {
         row.draggable = true;
         row.title = "Click to hear it. Double-click, or press Enter, to put it on the selected pad, or drag it onto any pad.";
-      } else row.title = "Open this folder";
+      } else if (entry.kind === "kit") row.title = "A project's kit. Double-click, or press Enter, to load its samples onto the pads they're on in that project.";
+      else row.title = "Open this folder";
       rows.push(row);
     });
     if (!kit.entries.length) {
-      rows.push(make("p", "kit-empty", kit.search ? "No samples match." : "No folders or samples here."));
+      rows.push(make("p", "kit-empty", kit.search ? "No samples or kits match." : "No folders, samples or kits here."));
     }
     list.replaceChildren(...rows);
     list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
     const file = kit.entries[kit.cursor]?.kind === "file";
-    el("kit-load").disabled = !file;
+    const isKitRow = kit.entries[kit.cursor]?.kind === "kit";
+    el("kit-load").disabled = !file && !isKitRow;
+    el("kit-load").textContent = isKitRow ? "Load kit" : "Load to pad";
+    el("kit-load").title = isKitRow
+      ? "Puts this project's samples on the pads they're on in it, and empties the others (Enter)"
+      : "Puts this sample on the selected pad, then selects the next pad (Enter)";
     el("kit-hear").disabled = !file;
     el("kit-fill").disabled = !file;
   }
@@ -1106,11 +1168,11 @@ const Kit = (() => {
         return;
       }
       renderBrowser();
-      hearEntry(entry);
+      if (entry.kind === "file") hearEntry(entry);
     });
     list.addEventListener("dblclick", (event) => {
-      const row = event.target.closest(".kit-row.file[data-index]");
-      if (row) loadEntry(kit.entries[Number(row.dataset.index)]);
+      const row = event.target.closest(".kit-row.file[data-index], .kit-row.kit[data-index]");
+      if (row) activate(kit.entries[Number(row.dataset.index)], { load: true });
     });
     list.addEventListener("dragstart", (event) => {
       const row = event.target.closest(".kit-row.file[data-index]");
@@ -1142,7 +1204,7 @@ const Kit = (() => {
     el("kit-hear").addEventListener("click", () => hearEntry(kit.entries[kit.cursor]));
     el("kit-load").addEventListener("click", () => {
       const entry = kit.entries[kit.cursor];
-      if (entry?.kind === "file") loadEntry(entry);
+      if (entry?.kind === "file" || entry?.kind === "kit") activate(entry, { load: true });
     });
     el("kit-fill").addEventListener("click", fillFromHere);
   }
