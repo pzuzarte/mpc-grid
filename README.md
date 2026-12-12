@@ -91,6 +91,8 @@ Sample from samples on your computer:
   project, with the new samples added to its folder and the previous version kept
   as a backup. **Save as new** makes a new copy instead. Then use Copy to card.
   Pads changed and not saved yet are shown in the sequencer's grid in yellow.
+- **New**, beside Save, starts again with blank pads and no patterns. If there
+  are unsaved changes it asks first, with Save first, Don't save and Cancel.
 
 WAVs at 44.1 kHz are copied as they are, and other audio is converted to 24-bit
 44.1 kHz WAV. Kits saved this way haven't been tested on the hardware yet.

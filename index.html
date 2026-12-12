@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Grid</title>
-<link rel="stylesheet" href="style.css?v=202612121200">
+<link rel="stylesheet" href="style.css?v=202612121800">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("mpc-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -55,6 +55,7 @@
   </nav>
   <span class="group-label">Project</span>
   <strong id="pattern-name" class="pattern-name untitled">No project</strong>
+  <button id="project-new" type="button" title="Start again with blank pads and no patterns. If there are unsaved changes, it asks whether to save them first." data-icon="new">New</button>
   <button id="project-save" class="primary" type="button" title="Save your changes into this project (Cmd+S): on the card when it's there and connected, otherwise in your library, keeping a backup" data-icon="save">Save</button>
   <button id="project-save-as" type="button" title="Save your changes as a new project in your library, with a name you choose (Cmd+Shift+S)" data-icon="save-as">Save as&hellip;</button>
   <div class="spacer"></div>
@@ -308,6 +309,20 @@
   <button id="discard" type="button">Discard changes</button>
 </footer>
 <p class="hint seq-only">Click: add or remove a step. Drag from an empty step: draw a note. Drag the left of a note: move its start. Drag the right of a note: change its length. Cmd-drag: fill steps. Right-click: edit a step. Shift-click: velocity. Alt-click: apply note repeat to a step. Hold a pad name to hear it, for as long as you hold it. Space: play and stop. T: triplets. 1-8: banks A-H.</p>
+<dialog id="new-dialog" class="help send-dialog" aria-labelledby="new-title">
+  <div class="help-head">
+    <h2 id="new-title">Save your changes first?</h2>
+  </div>
+  <div class="help-body">
+    <p id="new-what">This project has changes that aren't saved yet.</p>
+    <p>New clears the patterns and the pads, to start again from blank. Changes you don't save are lost, and Undo can't bring them back.</p>
+    <div class="send-actions">
+      <button id="new-cancel" type="button">Cancel</button>
+      <button id="new-discard" type="button">Don't save</button>
+      <button id="new-save" class="primary" type="button">Save first</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="send-dialog" class="help send-dialog" aria-labelledby="send-title">
   <div class="help-head">
     <h2 id="send-title">Record into MPC</h2>
@@ -377,6 +392,7 @@
     <ul>
       <li><b>Save</b> (Cmd+S) puts your changes into the same project, under the same name. With the card connected in SD mode and the project on it, that's the project on the card, and your library's copy is updated too. Otherwise it's your library's copy, and the next Save with the card connected puts it on the card. If the project was also changed on the MPC in between, the page won't overwrite it, and says so. The previous version is always kept as a backup in your library, and samples aren't touched.</li>
       <li><b>Save as&hellip;</b> (Cmd+Shift+S) asks for a name and makes a new project in your library, leaving the original alone. Enter SD mode and click <b>Copy to card</b> to put it on the card.</li>
+      <li><b>New</b> starts again with blank pads and no patterns. If anything isn't saved, it asks first: <b>Save first</b> saves it, <b>Don't save</b> throws it away, and <b>Cancel</b> leaves everything as it is. The Sounds tab's kept sounds stay.</li>
       <li>With <b>No project</b> open, Save and Save as make a brand new project from your patterns, with empty pads and no samples, so you don't need the card or the MPC to start one. Add sounds on the Kit tab, or on the MPC.</li>
       <li><b>Copy to card</b>, at the bottom, writes the project as it is in the editor, unsaved changes included, to the card under its own name. If the card already has a project of that name, it's replaced, and the card's version is kept as a backup in your library first. Samples are copied too, and any already on the card are kept.</li>
       <li>An MPC project is a file with a folder of samples beside it, so it's saved into your library rather than with the Mac's Save dialog, which saves single files.</li>
@@ -493,7 +509,7 @@
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031900"></script>
 <script src="sounds.js?v=202612032100"></script>
-<script src="app.js?v=202612032200"></script>
+<script src="app.js?v=202612121800"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

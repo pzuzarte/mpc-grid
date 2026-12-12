@@ -574,6 +574,49 @@ async function discardChanges() {
   setStatus(kit ? "Unsaved patterns and kit changes discarded." : "Unsaved patterns discarded.");
 }
 
+/* New starts again from blank pads and no patterns. Unsaved work is offered a save first. */
+function unsavedWork() {
+  const parts = [];
+  if (hasChanges()) parts.push("patterns");
+  if (Kit.hasChanges()) parts.push("kit pads");
+  return parts;
+}
+
+function newProject() {
+  const parts = unsavedWork();
+  if (!parts.length) {
+    startBlank();
+    return;
+  }
+  $("new-what").textContent = isBlank()
+    ? `These ${parts.join(" and ")} aren't saved in a project yet.`
+    : `${state.projectName} has ${parts.join(" and ")} that aren't saved yet.`;
+  $("new-save").textContent = isBlank() ? "Save as\u2026" : "Save first";
+  $("new-dialog").showModal();
+}
+
+async function newAfterSave() {
+  $("new-dialog").close();
+  await saveProject();
+  // A cancelled or failed save leaves the work as it was, and nothing is cleared.
+  if (unsavedWork().length) return;
+  await startBlank();
+}
+
+async function startBlank() {
+  $("new-dialog").close();
+  stop();
+  Kit.discard();
+  window.clearTimeout(state.draftTimer);
+  state.draftTimer = null;
+  // Unsaved changes to the open project and the blank pads' own are both dropped.
+  if (!isBlank()) await backend.writeDraft({ name: draftName(), draft: null });
+  await backend.writeDraft({ name: BLANK_DRAFT, draft: null });
+  await openProject(BLANK_PATH);
+  $("project").value = BLANK_PATH;
+  setStatus("New: blank pads and no patterns. Save names it as a new project in your library.");
+}
+
 function scheduleDraft() {
   window.clearTimeout(state.draftTimer);
   state.draftTimer = window.setTimeout(() => {
@@ -2976,10 +3019,14 @@ function bindControls() {
   $("project-save-as").addEventListener("click", saveProjectAs);
   $("to-card").addEventListener("click", copyToCard);
   $("discard").addEventListener("click", discardChanges);
+  $("project-new").addEventListener("click", newProject);
+  $("new-save").addEventListener("click", newAfterSave);
+  $("new-discard").addEventListener("click", () => startBlank());
+  $("new-cancel").addEventListener("click", () => $("new-dialog").close());
 
   const typing = (target) => /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
   window.addEventListener("keydown", (event) => {
-    if ($("help").open || $("send-dialog").open) return;
+    if ($("help").open || $("send-dialog").open || $("new-dialog").open) return;
     // Cmd+S saves into the project, and Cmd+Shift+S saves a new one.
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
