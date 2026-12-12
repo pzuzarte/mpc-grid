@@ -561,6 +561,34 @@ const Xpj = (() => {
       .map((row) => ({ pad: row.pad, name: row.sample, file: row.file || `${row.sample}.wav` }));
   }
 
+  /* The samples on the pads of an MPC desktop drum program (.xpm, as in Akai's
+     expansions): [{ pad, name, file }], from each pad's first layer with a sample.
+     Instrument 1 is pad A01. file is the sample's own file if the program names one,
+     otherwise "" and the sample is found by name beside the program. Throws XpjError if
+     the text isn't a drum program. */
+  function xpmSamples(text) {
+    const program = /<Program\s+type="([^"]*)"/.exec(text);
+    if (!program) throw new XpjError("Not an MPC program file.");
+    if (program[1] !== "Drum") throw new XpjError(`It's a ${program[1].toLowerCase()} program, not a drum kit.`);
+    const unescape = (value) => value.replace(/&(lt|gt|quot|apos|amp);/g, (_, name) => ({
+      lt: "<", gt: ">", quot: '"', apos: "'", amp: "&",
+    })[name]);
+    const field = (block, name) => unescape((new RegExp(`<${name}>([^<]*)</${name}>`).exec(block) || [])[1] || "").trim();
+    const samples = [];
+    const instruments = /<Instrument\s+number="(\d+)">([\s\S]*?)<\/Instrument>/g;
+    for (let match = instruments.exec(text); match; match = instruments.exec(text)) {
+      const pad = Number(match[1]) - 1;
+      if (pad < 0 || pad > 127) continue;
+      for (const layer of match[2].split(/<Layer\s/).slice(1)) {
+        const name = field(layer, "SampleName");
+        if (!name) continue;
+        samples.push({ pad, name, file: field(layer, "SampleFile").split(/[\\/]/).pop() });
+        break;
+      }
+    }
+    return samples;
+  }
+
   return {
     DATA_SUFFIX,
     FILTER,
@@ -576,6 +604,7 @@ const Xpj = (() => {
     clips,
     findSequence,
     kitSamples,
+    xpmSamples,
     parse,
     serialise,
     setAutomation,

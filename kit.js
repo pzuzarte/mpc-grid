@@ -582,22 +582,49 @@ const Kit = (() => {
 
   /* ---------- Kits from other projects ---------- */
 
-  const isKit = (name) => /\.xpj$/i.test(name) && !name.startsWith("._");
+  // Projects, and the MPC software's drum programs. Its other programs aren't kits.
+  const isKit = (name) => /\.(xpj|xpm)$/i.test(name) && !name.startsWith("._")
+    && !/\.(keygroup|audio|midi|cv|plugin)\.xpm$/i.test(name);
+  const kitStem = (name) => name.replace(/(\.drum)?\.(xpj|xpm)$/i, "");
 
-  /* Puts another project's kit on the pads, each sample on the pad it had there, and
-     empties the other pads. Its samples come from its own data folder beside it, as the
-     MPC saves them, so a factory kit saved to the card loads as it is. One Undo takes it
-     back off. The patterns aren't changed. */
+  // The audio files in a folder, by lower-case name and by lower-case name without its type.
+  async function audioFiles(dir) {
+    const files = new Map();
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind !== "file" || !Samples.isAudio(name)) continue;
+      const lower = name.toLowerCase();
+      files.set(lower, handle);
+      // Some of Akai's files have a space before the type ("Kik .WAV").
+      const stem = lower.replace(/\.[^.]*$/, "").trim();
+      if (!files.has(stem)) files.set(stem, handle);
+    }
+    return files;
+  }
+
+  /* Puts another kit on the pads, each sample on the pad it has there, and empties the
+     other pads. A kit is an MPC Sample project, with its samples in its data folder
+     beside it, as the MPC saves them, or a drum program (.xpm) from the MPC software or
+     Akai's expansions, with its samples in the same folder. One Undo takes it back off.
+     The patterns aren't changed. */
   async function loadKit(entry) {
-    const stem = entry.name.replace(/\.xpj$/i, "");
+    const program = /\.xpm$/i.test(entry.name);
+    const stem = kitStem(entry.name);
     let samples;
     let data;
+    let dataName;
     try {
-      const project = await Xpj.parse(new Uint8Array(await (await entry.handle.getFile()).arrayBuffer()));
-      samples = Xpj.kitSamples(project);
-      data = await entry.dir.getDirectoryHandle(`${stem}${Xpj.DATA_SUFFIX}`).catch(() => null);
+      const file = await entry.handle.getFile();
+      if (program) {
+        samples = Xpj.xpmSamples(await file.text());
+        data = entry.dir;
+        dataName = "";
+      } else {
+        samples = Xpj.kitSamples(await Xpj.parse(new Uint8Array(await file.arrayBuffer())));
+        dataName = `${stem}${Xpj.DATA_SUFFIX}`;
+        data = await entry.dir.getDirectoryHandle(dataName).catch(() => null);
+      }
     } catch (error) {
-      say(`Couldn't read ${entry.name}: ${error.message}`, true);
+      say(`Couldn't load ${entry.name}: ${error.message}`, true);
       return;
     }
     if (!samples.length) {
@@ -605,21 +632,22 @@ const Kit = (() => {
       return;
     }
     if (!data) {
-      say(`${stem}'s samples weren't found: they should be in a folder called ${stem}${Xpj.DATA_SUFFIX} beside it.`, true);
+      say(`${stem}'s samples weren't found: they should be in a folder called ${dataName} beside it.`, true);
       return;
     }
-    const where = `${entry.where ?? currentWhere()}/${stem}${Xpj.DATA_SUFFIX}`;
+    const base = entry.where ?? currentWhere();
+    const where = dataName ? `${base}/${dataName}` : base;
+    const files = await audioFiles(data);
     const found = [];
     const missing = [];
     for (const sample of samples) {
-      try {
-        found.push({ pad: sample.pad, file: await (await data.getFileHandle(sample.file)).getFile() });
-      } catch {
-        missing.push(sample.name);
-      }
+      // The MPC software writes .WAV, and may leave the file's name out.
+      const handle = (sample.file && files.get(sample.file.toLowerCase())) || files.get(sample.name.toLowerCase().trim());
+      if (handle) found.push({ pad: sample.pad, file: await handle.getFile() });
+      else missing.push(sample.name);
     }
     if (!found.length) {
-      say(`None of ${stem}'s samples are in its ${Xpj.DATA_SUFFIX} folder.`, true);
+      say(`None of ${stem}'s samples are in ${dataName ? `its ${dataName} folder` : "its folder"}.`, true);
       return;
     }
     snapshot();
@@ -897,14 +925,14 @@ const Kit = (() => {
       row.append(make("span", "kit-icon", entry.kind === "dir" ? "▸" : entry.kind === "kit" ? "▦" : "♪"));
       const dot = entry.name.lastIndexOf(".");
       const named = entry.kind !== "dir" && dot > 0;
-      const label = make("span", "kit-row-name", named ? entry.name.slice(0, dot) : entry.name);
+      const label = make("span", "kit-row-name", entry.kind === "kit" ? kitStem(entry.name) : named ? entry.name.slice(0, dot) : entry.name);
       if (named) label.append(make("span", "kit-ext", entry.kind === "kit" ? "kit" : entry.name.slice(dot + 1).toLowerCase()));
       row.append(label);
       if (kit.search && entry.where) row.append(make("span", "kit-where", entry.where));
       if (entry.kind === "file") {
         row.draggable = true;
         row.title = "Click to hear it. Double-click, or press Enter, to put it on the selected pad, or drag it onto any pad.";
-      } else if (entry.kind === "kit") row.title = "A project's kit. Double-click, or press Enter, to load its samples onto the pads they're on in that project.";
+      } else if (entry.kind === "kit") row.title = "A kit: a project or a drum program. Double-click, or press Enter, to load its samples onto the pads they're on in it.";
       else row.title = "Open this folder";
       rows.push(row);
     });

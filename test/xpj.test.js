@@ -345,3 +345,39 @@ test("kitSamples of a project with no drum track is empty", async () => {
   project.data.tracks = [];
   assert.deepEqual(Xpj.kitSamples(project), []);
 });
+
+const xpm = (type, instruments) => `<?xml version="1.0" encoding="UTF-8"?>
+<MPCVObject>
+  <Program type="${type}">
+    <Instruments>
+${instruments.map(([number, layers]) => `      <Instrument number="${number}">
+        <Layers>
+${layers.map(([name, file = ""], i) => `          <Layer number="${i + 1}">
+            <SampleName>${name}</SampleName>
+            <SampleFile>${file}</SampleFile>
+          </Layer>`).join("\n")}
+        </Layers>
+      </Instrument>`).join("\n")}
+    </Instruments>
+  </Program>
+</MPCVObject>`;
+
+test("xpmSamples reads a drum program's pads from their first layer with a sample", () => {
+  const text = xpm("Drum", [
+    [1, [["Kick &amp; Sub"]]],
+    [2, [[""], ["Clap 1"], ["Snare 1"]]],
+    [3, [[""]]],
+    [16, [["Hat", "C:\\Samples\\Hat.wav"]]],
+    [129, [["Too far"]]],
+  ]);
+  assert.deepEqual(Xpj.xpmSamples(text), [
+    { pad: 0, name: "Kick & Sub", file: "" },
+    { pad: 1, name: "Clap 1", file: "" },
+    { pad: 15, name: "Hat", file: "Hat.wav" },
+  ]);
+});
+
+test("xpmSamples refuses programs that aren't drum kits", () => {
+  assert.throws(() => Xpj.xpmSamples(xpm("Keygroup", [[1, [["Piano"]]]])), /keygroup program/);
+  assert.throws(() => Xpj.xpmSamples("<html></html>"), Xpj.XpjError);
+});
