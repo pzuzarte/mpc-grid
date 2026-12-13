@@ -240,6 +240,10 @@ button.primary { min-width: 72px; background: var(--accent); border-color: var(-
   font-weight: 700;
 }
 .mute[aria-pressed="true"] { background: #e0a526; border-color: #e0a526; color: #1a1a1a; }
+/* How the pad plays its sample: 1 one shot, N note on, L loop, R reverse. */
+.mode-button { flex: none; width: 20px; height: 100%; min-height: 0; padding: 0; background: var(--panel); border-radius: 4px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.mode-button:not([data-mode="oneShot"]) { color: var(--text); border-color: var(--accent); }
+.mode-button.changed { background: var(--warn); border-color: var(--warn); color: #1b1e24; }
 /* Opens the pad's knob lane under the grid. Marked when the pad has movements. */
 .lane-button { flex: none; width: 22px; height: 100%; min-height: 0; padding: 0; background: var(--panel); border-radius: 4px; color: var(--muted); font-size: 12px; }
 .lane-button.moved { color: #1b1e24; background: var(--warn); border-color: var(--warn); }

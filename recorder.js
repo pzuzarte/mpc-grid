@@ -134,7 +134,7 @@ const Recorder = (() => {
         time = step;
         last = at;
       }
-      const fixed = api.fixedLength(time);
+      const fixed = api.fixedLength(time, note);
       const notes = api.notes();
       const existing = notes.find((n) => n.note === note && n.time === time);
       const item = existing || api.makeNote({ time, note, velocity: velocity / 127, length: fixed ?? api.resolution() });

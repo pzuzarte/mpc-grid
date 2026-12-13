@@ -43,7 +43,7 @@ test("a project that can't be reproduced exactly can be viewed but not saved", a
 test("view lists drum tracks, pads, notes and tempo as plain numbers", async () => {
   const view = Xpj.view(await makeProject());
   assert.deepEqual(view.tracks.map((t) => t.name), ["Drum 001"]);
-  assert.deepEqual(view.tracks[0].pads[0], { pad: 0, note: 36, sample: "Kick", file: "", start: 0, end: 0, filterType: null, cutoff: 1, resonance: 0, coarseTune: 0, fineTune: 0, oneShot: true });
+  assert.deepEqual(view.tracks[0].pads[0], { pad: 0, note: 36, sample: "Kick", file: "", start: 0, end: 0, filterType: null, cutoff: 1, resonance: 0, coarseTune: 0, fineTune: 0, oneShot: true, playMode: "oneShot" });
   assert.deepEqual(view.sequences[0].notes["Drum 001"], [
     { time: 0, note: 36, velocity: 1, length: 100, probability: 50 },
   ]);
@@ -380,4 +380,65 @@ test("xpmSamples reads a drum program's pads from their first layer with a sampl
 test("xpmSamples refuses programs that aren't drum kits", () => {
   assert.throws(() => Xpj.xpmSamples(xpm("Keygroup", [[1, [["Piano"]]]])), /keygroup program/);
   assert.throws(() => Xpj.xpmSamples("<html></html>"), Xpj.XpjError);
+});
+
+test("a tempo edit sets the master tempo and every sequence's, new ones included", async () => {
+  const project = await makeProject();
+  Xpj.applyEdits(project, [
+    { sequence: 5, track: "Drum 001", create: true, notes: [] },
+    { tempo: 97 },
+  ]);
+  const saved = Xpj.view(await Xpj.parse(await Xpj.serialise(project)));
+  assert.equal(saved.bpm, 97);
+  assert.deepEqual(saved.sequences.map((s) => s.bpm), saved.sequences.map(() => 97));
+  // Float fields stay floats in the file.
+  const text = await textOf(project);
+  assert.match(text, /"masterTempo": 97\.0\b/);
+  assert.match(text, /"bpm": 97\.0\b/);
+});
+
+test("a tempo edit keeps fractions and refuses tempos the MPC can't play", async () => {
+  const project = await makeProject();
+  Xpj.applyEdits(project, [{ tempo: 92.5 }]);
+  assert.equal(Xpj.view(project).sequences[0].bpm, 92.5);
+  for (const tempo of [0, 400, "120", NaN]) {
+    assert.throws(() => Xpj.applyEdits(project, [{ tempo }]), /Tempo must be 20-300 BPM/);
+  }
+});
+
+const blankProject = () => Xpj.parse(fs.readFileSync(path.join(__dirname, "..", "blank.xpj")));
+const drumPads = (project) => project.data.tracks.find((t) => t.program?.drum).program.drum.instruments;
+
+test("play modes are written as the MPC has them, and read back", async () => {
+  const project = await blankProject();
+  const track = Xpj.view(project).tracks[0].name;
+  const pads = drumPads(project);
+  for (const pad of [0, 1, 2, 3]) pads[pad].layersv[0].sampleName = "Hit";
+  Xpj.setPadModes(project, track, [
+    { pad: 0, mode: "oneShot" }, { pad: 1, mode: "noteOn" }, { pad: 2, mode: "loop" }, { pad: 3, mode: "reverse" },
+  ]);
+  const saved = await Xpj.parse(await Xpj.serialise(project));
+  const view = Xpj.view(saved).tracks[0].pads;
+  assert.deepEqual([0, 1, 2, 3].map((pad) => view.find((row) => row.pad === pad).playMode), ["oneShot", "noteOn", "loop", "reverse"]);
+  const after = drumPads(saved);
+  assert.equal(after[1].synthSection.ampEnvelope.OneShot.value0, false);
+  assert.equal(after[3].layersv[0].direction, 1);
+  assert.equal(after[3].synthSection.ampEnvelope.OneShot.value0, true);
+  assert.equal(after[2].layersv[0].loop, true);
+  // Back to one shot clears the others.
+  Xpj.setPadModes(saved, track, [{ pad: 3, mode: "oneShot" }, { pad: 2, mode: "oneShot" }]);
+  assert.equal(drumPads(saved)[3].layersv[0].direction, 0);
+  assert.equal(drumPads(saved)[2].layersv[0].loop, false);
+  assert.throws(() => Xpj.setPadModes(saved, track, [{ pad: 0, mode: "sideways" }]), /Not a play mode/);
+});
+
+test("play mode edits are left for after the kit, and applied by applyPadModes", async () => {
+  const project = await blankProject();
+  const track = Xpj.view(project).tracks[0].name;
+  drumPads(project)[5].layersv[0].sampleName = "Hit";
+  const edits = [{ track, padModes: [{ pad: 5, mode: "reverse" }] }];
+  Xpj.applyEdits(project, edits);
+  assert.equal(drumPads(project)[5].layersv[0].direction, 0);
+  Xpj.applyPadModes(project, edits);
+  assert.equal(drumPads(project)[5].layersv[0].direction, 1);
 });

@@ -132,6 +132,54 @@ const Xpj = (() => {
 
   const isDrumTrack = (track) => track.program && track.program.type === 0 && track.program.drum;
 
+  /* How a pad plays its sample, as the MPC's pad play setting has it:
+       oneShot  the whole sample, however long the note
+       noteOn   only while the note lasts
+       loop     round and round while the note lasts
+       reverse  the whole sample, backwards
+     One shot and Note on are the amp envelope's OneShot. Reverse is the sample layers'
+     direction 1, as Akai's own reversed sounds have it. Loop is the layers' loop switch:
+     not yet checked against a project saved by an MPC Sample. */
+  const PLAY_MODES = ["oneShot", "noteOn", "loop", "reverse"];
+  const sampleLayers = (instrument) => (instrument.layersv || []).filter((layer) => layer.sampleName);
+
+  function playModeOf(instrument) {
+    const layers = sampleLayers(instrument);
+    if (layers.some((layer) => num(layer.direction) === 1)) return "reverse";
+    if (layers.some((layer) => layer.loop === true)) return "loop";
+    return instrument.synthSection?.ampEnvelope?.OneShot?.value0 === false ? "noteOn" : "oneShot";
+  }
+
+  function setPlayMode(instrument, mode) {
+    const oneShot = instrument.synthSection?.ampEnvelope?.OneShot;
+    if (oneShot) oneShot.value0 = mode === "oneShot" || mode === "reverse";
+    for (const layer of instrument.layersv || []) {
+      if ("direction" in layer) layer.direction = mode === "reverse" ? 1 : 0;
+      if ("loop" in layer) layer.loop = mode === "loop";
+      if ("loopMode" in layer) layer.loopMode = mode === "loop" ? 1 : 0;
+    }
+  }
+
+  /* Sets pads' play modes: changes is [{pad, mode}]. It's applied after the kit, so a pad
+     given a new sample or copied from another pad plays it this way. */
+  function setPadModes(project, trackName, changes) {
+    const track = project.data.tracks.find((item) => item.name === trackName && isDrumTrack(item));
+    if (!track) throw new XpjError(`No drum track called ${JSON.stringify(trackName)}.`);
+    for (const { pad, mode } of changes) {
+      if (!PLAY_MODES.includes(mode)) throw new XpjError(`Not a play mode: ${JSON.stringify(mode)}.`);
+      const instrument = track.program.drum.instruments[pad];
+      if (!instrument) throw new XpjError(`There's no pad ${pad + 1}.`);
+      setPlayMode(instrument, mode);
+    }
+  }
+
+  // The play mode edits among a save's edits, applied once the kit is in place.
+  function applyPadModes(project, edits) {
+    for (const edit of edits || []) {
+      if (edit && Array.isArray(edit.padModes)) setPadModes(project, edit.track, edit.padModes);
+    }
+  }
+
   function padRows(track) {
     const noteMap = (track.program.padNoteMap || {}).noteForPad || {};
     const rows = [];
@@ -163,6 +211,7 @@ const Xpj = (() => {
         coarseTune: setting(instrument.coarseTune, 0), fineTune: setting(instrument.fineTune, 0),
         // One shot plays the whole sample; otherwise it stops when the note ends.
         oneShot: instrument.synthSection?.ampEnvelope?.OneShot?.value0 !== false,
+        playMode: playModeOf(instrument),
       });
     });
     return rows;
@@ -453,11 +502,33 @@ const Xpj = (() => {
     value.name = cleaned;
   }
 
+  /* The project's tempo, as the MPC's tempo screen sets it: the master tempo, and each
+     sequence's own, so it plays at this tempo whether Master Tempo is on or off. */
+  function setTempo(project, bpm) {
+    if (typeof bpm !== "number" || !Number.isFinite(bpm) || bpm < 20 || bpm > 300) {
+      throw new XpjError(`Tempo must be 20-300 BPM, not ${JSON.stringify(bpm)}.`);
+    }
+    const value = Math.round(bpm * 100) / 100;
+    const { data } = project;
+    if ("masterTempo" in data) data.masterTempo = toFloat(value);
+    for (const { value: sequence } of data.sequences) {
+      if ("bpm" in sequence) sequence.bpm = toFloat(value);
+    }
+  }
+
+  /* Edits are applied in order. {tempo: bpm} sets the project's tempo; put it after any
+     edit that creates a sequence, so the new sequence gets it too. */
   /* Each edit is {sequence: key, track: name, notes: [...]} and may also have
      create: true, lengthPulses: n, name: "..." and automation: [{time, note, parameter, value}],
      the track's filter movements. */
   function applyEdits(project, edits) {
     for (const edit of edits) {
+      if (edit !== null && typeof edit === "object" && edit.tempo !== undefined && edit.sequence === undefined) {
+        setTempo(project, edit.tempo);
+        continue;
+      }
+      // Play modes come after the kit: see applyPadModes.
+      if (edit !== null && typeof edit === "object" && Array.isArray(edit.padModes) && edit.sequence === undefined) continue;
       if (edit === null || typeof edit !== "object" || !Array.isArray(edit.notes)) {
         throw new XpjError("Bad edit.");
       }
@@ -595,11 +666,13 @@ const Xpj = (() => {
     FILTER_MODES,
     PITCH,
     PITCH_STEPS,
+    PLAY_MODES,
     MODE_SCALE,
     SEQUENCE_SLOTS,
     XpjError,
     addSequence,
     applyEdits,
+    applyPadModes,
     cleanName,
     clips,
     findSequence,
@@ -610,6 +683,7 @@ const Xpj = (() => {
     setAutomation,
     setNotes,
     setPadFilters,
+    setPadModes,
     setKit,
     setSequenceLength,
     view,

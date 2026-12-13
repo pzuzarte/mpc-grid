@@ -297,16 +297,40 @@ const Kit = (() => {
     return buffer;
   }
 
-  function play(buffer, voice, start = 0, end = 0) {
+  // A buffer played backwards, made once for each buffer.
+  const reversedBuffers = new WeakMap();
+  function reversed(buffer) {
+    if (!reversedBuffers.has(buffer)) {
+      const back = audio().createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+        back.copyToChannel(buffer.getChannelData(channel).slice().reverse(), channel);
+      }
+      reversedBuffers.set(buffer, back);
+    }
+    return reversedBuffers.get(buffer);
+  }
+
+  /* The part of a buffer a pad plays, from frame start to frame end (0 for the end), as
+     { buffer, from, length } in seconds, backwards when the pad plays in reverse. */
+  function region(buffer, start, end, backwards) {
+    const rate = buffer.sampleRate;
+    const last = end > start ? Math.min(end, buffer.length - 1) : buffer.length - 1;
+    const first = Math.min(start, last);
+    const played = backwards ? reversed(buffer) : buffer;
+    const from = (backwards ? buffer.length - 1 - last : first) / rate;
+    return { buffer: played, from, length: (last - first + 1) / rate };
+  }
+
+  const playModeOf = (pad) => (typeof padPlayMode === "function" ? padPlayMode(pad) : "oneShot");
+
+  function play(buffer, voice, start = 0, end = 0, backwards = false) {
     const ctx = audio();
     kit.voices.get(voice)?.stop();
     const source = ctx.createBufferSource();
-    source.buffer = buffer;
+    const part = region(buffer, start, end, backwards);
+    source.buffer = part.buffer;
     source.connect(ctx.destination);
-    const rate = buffer.sampleRate;
-    const from = Math.min(start / rate, buffer.duration);
-    const length = end > start ? (end - start + 1) / rate : undefined;
-    source.start(0, from, length);
+    source.start(0, part.from, part.length);
     source.onended = () => { if (kit.voices.get(voice) === source) kit.voices.delete(voice); };
     kit.voices.set(voice, source);
   }
@@ -338,7 +362,7 @@ const Kit = (() => {
     }
     try {
       const buffer = await bufferFor(sound.key, sound.name, sound.read);
-      play(buffer, `pad:${pad}`, sound.start, sound.end);
+      play(buffer, `pad:${pad}`, sound.start, sound.end, playModeOf(pad) === "reverse");
     } catch (error) {
       say(`Couldn't play ${sound.now.sample}: ${error.message}`, true);
     }
@@ -367,11 +391,34 @@ const Kit = (() => {
     return ctx.currentTime + Math.max(0, (at - performance.now()) / 1000);
   }
 
+  /* How long a note's pad plays its sample, in seconds, as the MPC plays it: the part of
+     the sample the pad plays, at the pad's tuning. { seconds } when it's known now. When
+     the sample has to be loaded first, seconds is null and later gives it. Both are null
+     when the pad has no sample this page can read. */
+  function sampleLength(note) {
+    const pad = padForNote(note);
+    const sound = pad >= 0 ? padSound(pad) : null;
+    if (!sound) return { seconds: null, later: null };
+    const settings = original(sound.now.from ?? pad);
+    const cents = (settings.coarseTune || 0) * 100 + (settings.fineTune || 0);
+    const start = sound.now.start || 0;
+    const end = sound.now.end || 0;
+    const seconds = (frames) => (frames > 0 ? frames / Samples.RATE / 2 ** (cents / 1200) : null);
+    if (end > start) return { seconds: seconds(end - start + 1), later: null };
+    if (sound.missing) return { seconds: null, later: null };
+    const fromBuffer = (buffer) => seconds(Math.round(buffer.duration * Samples.RATE) - start);
+    const kept = kit.buffers.get(sound.key);
+    if (kept) return { seconds: fromBuffer(kept), later: null };
+    return { seconds: null, later: bufferFor(sound.key, sound.name, sound.read).then(fromBuffer).catch(() => null) };
+  }
+
   function startVoice(pad, buffer, sound, velocity, when) {
     const ctx = audio();
     const settings = original(sound.now.from ?? pad);
+    const mode = playModeOf(pad);
+    const part = region(buffer, sound.start, sound.end, mode === "reverse");
     const source = ctx.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = part.buffer;
     const cents = (settings.coarseTune || 0) * 100 + (settings.fineTune || 0);
     if (cents) source.playbackRate.value = 2 ** (cents / 1200);
     const gain = ctx.createGain();
@@ -379,11 +426,16 @@ const Kit = (() => {
     source.connect(gain).connect(ctx.destination);
     const previous = noteVoices.get(pad);
     if (previous) fade(previous, when);
-    const rate = buffer.sampleRate;
-    const from = Math.min(sound.start / rate, buffer.duration);
-    const length = sound.end > sound.start ? (sound.end - sound.start + 1) / rate : undefined;
-    source.start(when, from, length);
-    const voice = { source, gain, oneShot: settings.oneShot !== false };
+    // A looping pad goes round its part of the sample until its note ends.
+    if (mode === "loop") {
+      source.loop = true;
+      source.loopStart = part.from;
+      source.loopEnd = part.from + part.length;
+      source.start(when, part.from);
+    } else {
+      source.start(when, part.from, part.length);
+    }
+    const voice = { source, gain, oneShot: mode === "oneShot" || mode === "reverse" };
     noteVoices.set(pad, voice);
     scheduled.add(source);
     source.onended = () => {
@@ -1012,6 +1064,11 @@ const Kit = (() => {
     else if (now.changed) detail = `${now.sample}, copied from ${padName(now.from)}`;
     else detail = `${now.sample}, from the project`;
     info.replaceChildren(title, make("span", "", detail));
+    const mode = el("kit-pad-mode");
+    if (mode) {
+      mode.value = playModeOf(pad);
+      mode.disabled = !now.sample;
+    }
     el("kit-pad-hear").disabled = !now.sample;
     el("kit-pad-clear").disabled = !now.sample;
     el("kit-pad-revert").disabled = !now.changed;
@@ -1239,6 +1296,10 @@ const Kit = (() => {
 
   function bindPadButtons() {
     el("kit-pad-hear").addEventListener("click", () => hearPad(kit.selected));
+    el("kit-pad-mode").addEventListener("change", (event) => {
+      setPadPlayMode(kit.selected, event.target.value);
+      hearPad(kit.selected);
+    });
     el("kit-pad-clear").addEventListener("click", () => clearPad());
     el("kit-pad-revert").addEventListener("click", () => revertPad());
     el("kit-undo").addEventListener("click", () => undo());
@@ -1301,6 +1362,24 @@ const Kit = (() => {
   /* Puts a sound from elsewhere (the Sounds tab) on the selected pad, and selects the
      next one. Gives the pad's name. */
   // The first empty pad from this one on, going round to A01 after H16, or -1 if all are full.
+  // What a pad plays, so pads playing the same sound can be found. null for an empty pad.
+  function soundKey(pad) {
+    const now = padNow(pad);
+    if (!now.sample) return null;
+    if (now.source) return `new:${now.key}`;
+    return `project:${now.file || now.sample}:${now.start || 0}:${now.end || 0}`;
+  }
+
+  // Copies a pad onto the first empty pad after it. Gives that pad, or -1 if none is empty.
+  function copyToSpare(pad) {
+    const to = emptyFrom(pad);
+    if (to < 0) return -1;
+    snapshot();
+    setChange(to, changeFor(pad));
+    renderPads();
+    return to;
+  }
+
   function emptyFrom(start) {
     for (let i = 0; i < PAD_COUNT; i += 1) {
       const pad = (start + i) % PAD_COUNT;
@@ -1330,7 +1409,12 @@ const Kit = (() => {
   }
 
   return {
-    discard, init, nextEmptyPad, output, pending, place, unsavedSwaps, preload, projectChanged, sampleOn, saved,
+    discard, init, nextEmptyPad, output, pending, place, unsavedSwaps, preload, projectChanged, sampleLength, sampleOn, saved,
+    // The pad whose project settings a pad's sound comes with: itself, or the pad it was copied from.
+    soundFrom: (pad) => padNow(pad).from ?? pad,
+    refresh: () => { if (el("kit-pads")) renderPads(); },
+    soundKey,
+    copyToSpare,
     hasChanges: () => kit.changes.size > 0,
     isOpen: () => kit.tab === "kit",
   };

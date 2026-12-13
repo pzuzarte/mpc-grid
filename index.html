@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Grid</title>
-<link rel="stylesheet" href="style.css?v=202612121800">
+<link rel="stylesheet" href="style.css?v=202612130100">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("mpc-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -79,7 +79,7 @@
 <section class="bar transport seq-only" aria-label="Transport and pattern settings">
   <button id="play" class="primary" type="button" data-icon="auto">Play</button>
   <button id="stop-all" type="button" title="Stops playback and silences any stuck notes" data-icon="panic">Panic</button>
-  <label title="Sets playback speed from the laptop. It is not saved to the project.">BPM
+  <label title="The project's tempo. Changing it here is saved with the project, for the MPC too.">BPM
     <input id="bpm" type="number" min="20" max="300" step="0.1" value="120">
   </label>
   <label class="check" title="Plays together with the other grids and Song Grid when they're open in this browser. Play, stop and tempo are shared.">
@@ -104,9 +104,10 @@
     </div>
     <button id="triplets" class="toggle" type="button" aria-pressed="false" title="Three steps per beat division. Press T to switch.">Triplets</button>
   </div>
-  <label title="How long a clicked or recorded note lasts. Off records each note as long as you hold the pad or key, and clicked steps last one step. Drag from an empty step to draw any length, or drag a note to change it.">Length
+  <label title="How long a clicked or recorded note lasts. Sample makes it as long as its pad's sample plays at this tempo, as the MPC plays it. Off records each note as long as you hold the pad or key, and clicked steps last one step. Drag from an empty step to draw any length, or drag a note to change it.">Length
     <select id="new-length">
-      <option value="off" selected>Off (as held)</option>
+      <option value="sample" selected>Sample</option>
+      <option value="off">Off (as held)</option>
       <option value="step">1 step</option>
       <option value="beat">1 beat</option>
       <option value="bar">1 bar</option>
@@ -203,6 +204,14 @@
     <div class="kit-pad-area"><div id="kit-pads" class="kit-pads"></div></div>
     <p id="kit-pad-info" class="kit-pad-info" aria-live="polite"></p>
     <div class="kit-foot">
+      <label class="kit-mode" title="How this pad plays its sample, as on the MPC. One shot plays it all, Note on only while the note lasts, Loop goes round while the note lasts, and Reverse plays it all backwards. Save keeps it in the project.">Play
+        <select id="kit-pad-mode">
+          <option value="oneShot">One shot</option>
+          <option value="noteOn">Note on</option>
+          <option value="loop">Loop</option>
+          <option value="reverse">Reverse</option>
+        </select>
+      </label>
       <button id="kit-pad-hear" type="button">Hear</button>
       <button id="kit-pad-clear" type="button" data-icon="clear" title="Takes the sample off this pad">Empty pad</button>
       <button id="kit-pad-revert" type="button" title="Puts this pad back as the project has it">Put back</button>
@@ -295,6 +304,7 @@
   </label>
   <div class="editor-actions">
     <button id="edit-hear" type="button">Hear</button>
+    <button id="edit-reverse" class="toggle" type="button" aria-pressed="false" title="Plays this hit backwards. The MPC reverses whole pads, so the hit moves to a reversed copy of its pad, made on the first empty pad. Press again to play it forwards.">Reverse</button>
     <button id="edit-delete" type="button">Delete</button>
     <button id="edit-done" class="primary" type="button">Done</button>
   </div>
@@ -465,11 +475,13 @@
         <tr><th scope="row">Play</th><td>Play the pattern on the MPC, looping. Don't press play on the MPC as well.</td></tr>
         <tr><th scope="row">Panic</th><td>Stops playback and silences any notes still sounding on the MPC.</td></tr>
         <tr><th scope="row">Record into MPC</th><td>Records this track's notes into a sequence on the MPC. Clicking it shows the steps to get the MPC ready. Then the page waits, and when you start recording on the MPC, it plays the loop once in time with the MPC's clock. It needs MIDI Sync Out on MIDI Clock on the MPC. This hasn't been confirmed on the hardware yet.</td></tr>
-        <tr><th scope="row">BPM</th><td>Playback speed from this page. It isn't saved to the project.</td></tr>
+        <tr><th scope="row">BPM</th><td>The project's tempo. Typing a new one counts as a change: Save keeps it in the project, as the MPC's tempo too, so it opens at that tempo here and on the MPC. Tempo changes from Sync or Song Grid aren't saved.</td></tr>
         <tr><th scope="row">Live volume and Live pan</th><td>Move the whole track's volume or pan on the MPC right away, even while it plays. They affect every pad and aren't saved to the project. Double-click Live pan to centre it. Reload the project on the MPC to undo them.</td></tr>
         <tr><th scope="row">Bars</th><td>Length of the current pattern. Shortening it removes notes past the new end, and Undo brings them back.</td></tr>
         <tr><th scope="row">Steps and Triplets</th><td>Grid size: 1/8, 1/16 or 1/32. Triplets puts three steps where there were two.</td></tr>
-        <tr><th scope="row">Length</th><td>How long new steps last. Off records notes as long as they're held, and clicked steps last one step. Choose a longer value for loops, so they aren't cut off in Note On mode.</td></tr>
+        <tr><th scope="row">Play mode (1 N L R)</th><td>The small button beside each pad's M sets how the pad plays its sample, as on the MPC: <b>1</b> One shot plays all of it, <b>N</b> Note on only while the note lasts, <b>L</b> Loop goes round while the note lasts, and <b>R</b> Reverse plays all of it backwards. Click it for the next one. The Kit tab's <b>Play</b> menu sets it too. Save keeps it in the project. Loop hasn't been checked against a project saved on an MPC Sample yet.</td></tr>
+        <tr><th scope="row">Reverse one hit</th><td>Right-click a step and press <b>Reverse</b>. The MPC reverses whole pads, not single notes, so the hit moves to a copy of its pad that plays in reverse, on the first empty pad (or one already made). The copy uses the same sample file. Press Reverse again on the moved hit to put it back.</td></tr>
+        <tr><th scope="row">Length</th><td>How long new steps last. <b>Sample</b>, the default, makes each one as long as its pad's sample plays at the tempo shown, with the pad's tuning, so you can see where each sound ends. A pad with no sample here gets one step. Off records notes as long as they're held, and clicked steps last one step. Choose a longer value for loops, so they aren't cut off in Note On mode.</td></tr>
         <tr><th scope="row">Note repeat</th><td>New steps play 2-8 evenly spaced hits, drawn as bars in the step. They're saved as separate notes.</td></tr>
         <tr><th scope="row">Output and Channel</th><td>Where notes are sent. The MPC is chosen automatically when it's found. <b>This computer (kit sounds)</b> plays the patterns through the Kit tab's pads from this computer instead, new samples included, so you can hear a kit with your patterns before saving it, even without the MPC. <b>MPC + this computer</b> plays both. Velocity sets the volume and the pad's tuning is used, but filter and pitch lanes aren't heard this way.</td></tr>
         <tr><th scope="row">Sync</th><td>Plays this page together with the other grids, S-1 Grid, Protein Grid, Bass Station Grid and TD-3 Grid, when they're open in the same browser, each with its MIDI connected and Sync ticked. Pressing Play or Stop on any of them starts or stops them all, from the start of their patterns, at the tempo of the page you pressed, and changing the BPM on one changes them all. The badge beside Sync shows which pages are linked. Sync starts off each time the page opens, so tick it to link the page. <a href="https://pzuzarte.github.io/song-grid/" target="song-grid">Song Grid</a> arranges their patterns into a song and plays them through Sync. The <b>Tools</b> menu at the top opens any of them.</td></tr>
@@ -498,18 +510,18 @@
     </ul>
   </div>
 </dialog>
-<script src="xpj.js?v=202612121600"></script>
-<script src="backend.js?v=202612031500"></script>
+<script src="xpj.js?v=202612130100"></script>
+<script src="backend.js?v=202612130100"></script>
 <script src="sync.js?v=202611251200"></script>
-<script src="recorder.js?v=202611251200"></script>
+<script src="recorder.js?v=202612122300"></script>
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="samples.js?v=202612021200"></script>
-<script src="kit.js?v=202612121600"></script>
+<script src="kit.js?v=202612130100"></script>
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031900"></script>
 <script src="sounds.js?v=202612032100"></script>
-<script src="app.js?v=202612121800"></script>
+<script src="app.js?v=202612130200"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

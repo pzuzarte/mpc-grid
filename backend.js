@@ -500,6 +500,7 @@ const Backend = (() => {
       XpjLib.applyEdits(project, edits || []);
       const files = kit ? await kitFiles([stem === null ? null : await childDir(library, dataName(stem))], kit) : [];
       if (kit) XpjLib.setKit(project, kit);
+      XpjLib.applyPadModes(project, edits);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
       await writeNewProject(stem === null ? null : library, stem, bytes, library, newStem, files);
@@ -544,6 +545,7 @@ const Backend = (() => {
         files = await kitFiles([cardData, libraryData], kit);
         XpjLib.setKit(project, kit);
       }
+      XpjLib.applyPadModes(project, edits);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
       const newOnCard = kit ? await writeSamples(cardData, files) : [];
@@ -584,6 +586,7 @@ const Backend = (() => {
       const data = kit ? await library.getDirectoryHandle(dataName(stem), { create: true }) : null;
       const files = kit ? await kitFiles([data], kit) : [];
       if (kit) XpjLib.setKit(project, kit);
+      XpjLib.applyPadModes(project, edits);
       const bytes = await XpjLib.serialise(project);
       await XpjLib.parse(bytes);
       const written = kit ? await writeSamples(data, files) : [];

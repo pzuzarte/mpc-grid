@@ -46,10 +46,13 @@ const state = {
   editor: null,
   lanes: [], // Pads with a knob lane open under the grid: { note, parameter }.
   padFilters: {}, // Pads' own filter modes changed here and not saved yet: { track: { pad: type } }.
+  padModes: {}, // Pads' play modes changed here and not saved yet: { track: { pad: mode } }.
   sysex: false, // Whether Chrome allowed SysEx, which live knobs need.
   liveSent: new Map(), // Knobs moved live on the MPC: key -> { pad, parameter }.
   laneDraw: null,
   dirty: new Set(),
+  // The tempo set here and not saved into the project yet, or null.
+  tempo: null,
   undo: [],
   redo: [],
   midi: null,
@@ -63,7 +66,7 @@ const state = {
   cardMounted: false,
   syncing: false,
   projectsSignature: "",
-  newLength: "off",
+  newLength: "sample",
   barsQueued: false,
   lengthDrag: null,
   muted: new Set(), // Notes that don't play. Only for this visit, and never saved to a project.
@@ -330,6 +333,7 @@ async function loadView(view) {
   state.lostSwaps = Array.isArray(draft?.kitSwaps) ? draft.kitSwaps : [];
   // Pad filter modes changed here and not saved yet.
   state.padFilters = draft?.padFilters && typeof draft.padFilters === "object" ? draft.padFilters : {};
+  state.padModes = draft?.padModes && typeof draft.padModes === "object" ? draft.padModes : {};
   for (const item of state.view.tracks || []) {
     for (const pad of item.pads) {
       const type = state.padFilters[item.name]?.[pad.pad];
@@ -339,7 +343,8 @@ async function loadView(view) {
 
   const wanted = sequenceByKey(draft ? draft.currentKey : view.currentSequence);
   state.currentKey = (wanted || state.view.sequences[0]).key;
-  const bpm = view.bpm ?? sequence().bpm;
+  state.tempo = Number.isFinite(draft?.tempo) ? draft.tempo : null;
+  const bpm = state.tempo ?? view.bpm ?? sequence().bpm;
   $("bpm").value = Math.round(bpm * 10) / 10;
   // Shows the project's mix. Nothing is sent until a slider is moved.
   $("live-volume").value = Math.round(track().volume * 127);
@@ -363,8 +368,24 @@ function savableKeys() {
 
 function hasChanges() {
   return isBlank()
-    ? state.view.sequences.some((s) => notesOf(s).length)
-    : savableKeys().length > 0;
+    ? state.view.sequences.some((s) => notesOf(s).length) || state.tempo !== null || modesChanged()
+    : savableKeys().length > 0 || state.tempo !== null || modesChanged();
+}
+
+// Something to save into the open project: patterns, the tempo or the kit.
+const hasProjectChanges = () => savableKeys().length > 0 || state.tempo !== null || modesChanged() || Kit.hasChanges();
+
+/* The tempo a save writes, or null to leave the project's own. A project made from the
+   blank pads always gets the tempo shown here, as the blank project has its own. */
+function tempoToSave() {
+  return state.tempo ?? (isBlank() ? currentBpm() : null);
+}
+
+// The tempo field was changed by hand: it's saved with the project.
+function tempoEdited() {
+  state.tempo = currentBpm();
+  renderChrome();
+  scheduleDraft();
 }
 
 // Names the sequence you're on. Song Grid shows the name, and Save keeps it in the project.
@@ -406,7 +427,8 @@ function renderSequenceName() {
 }
 
 function editsFor(keys) {
-  return keys.map((key) => {
+  const tempo = tempoToSave();
+  const edits = keys.map((key) => {
     const seq = sequenceByKey(key);
     const edit = {
       sequence: key,
@@ -421,11 +443,20 @@ function editsFor(keys) {
     if (pads && Object.keys(pads).length) edit.padFilters = Object.entries(pads).map(([pad, type]) => ({ pad: Number(pad), type }));
     return edit;
   });
+  // After the sequences, so one made here gets the tempo too.
+  if (tempo !== null) edits.push({ tempo });
+  const modes = state.padModes[track().name];
+  if (modes && Object.keys(modes).length) {
+    edits.push({ track: track().name, padModes: Object.entries(modes).map(([pad, mode]) => ({ pad: Number(pad), mode })) });
+  }
+  return edits;
 }
 
 // After a save, the open patterns match the saved file.
 function markSaved(saved, keys) {
   state.padFilters = {};
+  state.padModes = {};
+  state.tempo = null;
   state.path = saved.path;
   state.projectName = saved.name;
   rememberProject();
@@ -474,9 +505,10 @@ async function kitToSave() {
 }
 
 // What a save did, for the message after it.
-function savedWhat(keys, kit) {
+function savedWhat(keys, kit, tempo = null) {
   const parts = [];
   if (keys.length) parts.push(`${keys.length} sequence(s)`);
+  if (tempo !== null) parts.push(`the tempo (${tempo} BPM)`);
   if (kit) parts.push(`${kit.pads} kit pad(s)`);
   const converted = kit?.converted ? ` ${kit.converted} sample(s) were converted to 44.1 kHz WAV for the MPC.` : "";
   return { what: parts.join(" and ") || "the project", converted };
@@ -497,6 +529,7 @@ async function afterSave(saved, keys, kit) {
 async function saveCopy() {
   const keys = savableKeys();
   const fromBlank = isBlank();
+  const tempo = state.tempo;
   try {
     stop();
     await flushDraft();
@@ -505,7 +538,7 @@ async function saveCopy() {
     const saved = await backend.save({
       ...(await saveBase()), name: $("save-name").value, edits: editsFor(keys), kit: kit?.kit,
     });
-    const { what, converted } = savedWhat(keys, kit);
+    const { what, converted } = savedWhat(keys, kit, tempo);
     if (fromBlank) {
       if (kit) Kit.saved();
       await leaveBlank(saved);
@@ -523,6 +556,7 @@ async function saveCopy() {
 // Writes the changes straight into the project on the card, under its own name.
 async function saveToCard({ ask = true } = {}) {
   const keys = savableKeys();
+  const tempo = state.tempo;
   if (ask && !window.confirm(`Save your changes into ${state.projectName} on the card? This replaces the project file on the card. The previous version is kept as a backup in ${libraryPlace()}.`)) return;
   try {
     stop();
@@ -531,7 +565,7 @@ async function saveToCard({ ask = true } = {}) {
     setStatus("Saving to the card...");
     const saved = await backend.saveToCard({ path: state.path, edits: editsFor(keys), kit: kit?.kit });
     await afterSave(saved, keys, kit);
-    const { what, converted } = savedWhat(keys, kit);
+    const { what, converted } = savedWhat(keys, kit, tempo);
     setStatus(`Saved ${what} into ${saved.name} on the card.${converted} Eject the card before leaving SD Card Access mode, then load the project on the MPC.`);
   } catch (error) {
     setStatus(error.message, true);
@@ -545,7 +579,7 @@ async function copyToCard() {
     stop();
     await flushDraft();
     const keys = savableKeys();
-    if ((keys.length || Kit.hasChanges()) && state.view.canSave !== false) {
+    if (hasProjectChanges() && state.view.canSave !== false) {
       const kit = await kitToSave();
       const saved = await backend.saveInPlace({ path: state.path, edits: editsFor(keys), kit: kit?.kit });
       await afterSave(saved, keys, kit);
@@ -577,7 +611,9 @@ async function discardChanges() {
 /* New starts again from blank pads and no patterns. Unsaved work is offered a save first. */
 function unsavedWork() {
   const parts = [];
-  if (hasChanges()) parts.push("patterns");
+  if (savableKeys().length || (isBlank() && state.view.sequences.some((s) => notesOf(s).length))) parts.push("patterns");
+  if (state.tempo !== null) parts.push("a new tempo");
+  if (modesChanged()) parts.push("play modes");
   if (Kit.hasChanges()) parts.push("kit pads");
   return parts;
 }
@@ -628,8 +664,10 @@ function scheduleDraft() {
 function writeDraft() {
   const keep = hasChanges() || state.dirty.size > 0;
   const draft = keep ? {
+    tempo: state.tempo,
     sequences: state.view.sequences,
     padFilters: state.padFilters,
+    padModes: state.padModes,
     dirty: [...state.dirty],
     currentKey: state.currentKey,
     kitSwaps: Kit.unsavedSwaps(),
@@ -639,7 +677,7 @@ function writeDraft() {
 
 function updateFileButtons() {
   const hasProject = !isBlank();
-  const changed = savableKeys().length > 0 || Kit.hasChanges();
+  const changed = hasProjectChanges();
   const canSave = hasProject && changed && state.view.canSave !== false;
   // With no project open, Save as makes a new one, and Save does too once there are patterns.
   $("project-save").disabled = hasProject ? !canSave : !(hasChanges() || Kit.hasChanges());
@@ -666,7 +704,7 @@ async function saveProject() {
     await saveProjectAs();
     return;
   }
-  if (!savableKeys().length && !Kit.hasChanges()) {
+  if (!hasProjectChanges()) {
     setStatus("There are no changes to save.");
     return;
   }
@@ -675,13 +713,14 @@ async function saveProject() {
     return;
   }
   const keys = savableKeys();
+  const tempo = state.tempo;
   try {
     stop();
     await flushDraft();
     const kit = await kitToSave();
     const saved = await backend.saveInPlace({ path: state.path, edits: editsFor(keys), kit: kit?.kit });
     await afterSave(saved, keys, kit);
-    const { what, converted } = savedWhat(keys, kit);
+    const { what, converted } = savedWhat(keys, kit, tempo);
     const later = state.onCard ? " Save again with the card connected to put it on the card." : "";
     setStatus(`Saved ${what} into ${saved.name} in ${libraryPlace()}.${converted} The previous version is kept as a backup.${later}`);
   } catch (error) {
@@ -925,7 +964,21 @@ function renderGrid() {
     laneButton.setAttribute("aria-label", `Knob lane for pad ${padId(pad.pad)}`);
     laneButton.setAttribute("aria-pressed", String(open));
     laneButton.addEventListener("click", () => toggleLane(pad.note));
-    label.append(hear, mute, laneButton);
+    const mode = padPlayMode(pad.pad);
+    const info = playModeInfo(mode);
+    const modeButton = document.createElement("button");
+    modeButton.type = "button";
+    modeButton.className = "mode-button";
+    modeButton.dataset.mode = mode;
+    modeButton.classList.toggle("changed", Boolean(state.padModes[track().name]?.[pad.pad]));
+    modeButton.textContent = info.mark;
+    modeButton.title = `${info.name}: ${padId(pad.pad)} ${info.tip}. Click for the next play mode: One shot, Note on, Loop, Reverse.`;
+    modeButton.setAttribute("aria-label", `Play mode for pad ${padId(pad.pad)}: ${info.name}`);
+    modeButton.addEventListener("click", () => {
+      const next = PLAY_MODES[(PLAY_MODES.indexOf(info) + 1) % PLAY_MODES.length].mode;
+      setPadPlayMode(pad.pad, next);
+    });
+    label.append(hear, mute, modeButton, laneButton);
     nodes.push(label);
 
     for (let step = 0; step < stepCount; step += 1) {
@@ -1017,6 +1070,86 @@ function swapPadNotes(padA, padB) {
   renderAll();
   scheduleDraft();
   return moved;
+}
+
+/* ---------- Play modes ---------- */
+
+// How a pad plays its sample, as on the MPC. See Xpj.PLAY_MODES.
+const PLAY_MODES = [
+  { mode: "oneShot", name: "One shot", mark: "1", tip: "plays its whole sample, however long the note" },
+  { mode: "noteOn", name: "Note on", mark: "N", tip: "plays only while the note lasts" },
+  { mode: "loop", name: "Loop", mark: "L", tip: "loops its sample while the note lasts" },
+  { mode: "reverse", name: "Reverse", mark: "R", tip: "plays its whole sample backwards" },
+];
+const playModeInfo = (mode) => PLAY_MODES.find((item) => item.mode === mode) || PLAY_MODES[0];
+const modesChanged = () => Object.values(state.padModes || {}).some((pads) => Object.keys(pads).length);
+
+// The play mode the project gives a pad, from the pad its sound now comes from.
+function projectPlayMode(pad) {
+  const from = Kit.soundFrom(pad);
+  return track()?.pads?.find((item) => item.pad === from)?.playMode || "oneShot";
+}
+
+// How a pad plays now: as set here, or as the project has it.
+function padPlayMode(pad) {
+  return state.padModes[track()?.name]?.[pad] || projectPlayMode(pad);
+}
+
+// Sets how a pad plays. Save keeps it in the project, for the MPC.
+function setPadPlayMode(pad, mode, { quiet = false } = {}) {
+  if (!PLAY_MODES.some((item) => item.mode === mode)) return;
+  const name = track().name;
+  state.padModes[name] ??= {};
+  if (mode === projectPlayMode(pad)) delete state.padModes[name][pad];
+  else state.padModes[name][pad] = mode;
+  renderAll();
+  Kit.refresh();
+  scheduleDraft();
+  if (!quiet) setStatus(`Pad ${padId(pad)} ${playModeInfo(mode).tip}. Save keeps it in the project.`);
+}
+
+/* The MPC reverses a whole pad, not one note. So a reversed note plays from a copy of its
+   pad that plays in reverse, made on the first empty pad if there isn't one already, and
+   turning reverse off moves it back to a pad playing the same sound forwards. */
+function reverseEditorNotes() {
+  const from = Number(track().pads.find((item) => item.note === state.editor.note)?.pad);
+  const key = Number.isInteger(from) ? Kit.soundKey(from) : null;
+  if (key === null) {
+    setStatus(`Pad ${state.editor.pad} has no sample here, so there's nothing to reverse. Put one on it in the Kit tab.`, true);
+    return;
+  }
+  // Making a pad redraws the grid, so the hits and their step are taken first.
+  const hits = editorNotes();
+  const { time } = state.editor;
+  if (!state.editor.remembered) remember();
+  closeNoteEditor({ restoreFocus: false });
+  const backwards = padPlayMode(from) !== "reverse";
+  const fits = (pad) => pad !== from && Kit.soundKey(pad) === key && (padPlayMode(pad) === "reverse") === backwards;
+  let to = track().pads.map((item) => item.pad).find(fits);
+  let made = false;
+  if (to === undefined) {
+    to = Kit.copyToSpare(from);
+    if (to < 0) {
+      setStatus("Every pad has a sample, so there's no pad for a reversed copy. Empty one in the Kit tab.", true);
+      return;
+    }
+    made = true;
+    setPadPlayMode(to, backwards ? "reverse" : (projectPlayMode(from) === "reverse" ? "oneShot" : projectPlayMode(from)), { quiet: true });
+  }
+  const note = track().pads.find((item) => item.pad === to)?.note;
+  if (note === undefined) return;
+  for (const hit of hits) hit.note = note;
+  trackNotes().sort((a, b) => a.time - b.time || a.note - b.note);
+  markDirty();
+  renderAll();
+  const copy = made ? `, a ${backwards ? "reversed" : "forwards"} copy of ${padId(from)} made for it` : "";
+  setStatus(`${backwards ? "Reversed" : "Turned reverse off for"} the hit at ${describeStep(time)}: it now plays from pad ${padId(to)}${copy}. Save keeps it, for the MPC too.`);
+}
+
+function describeStep(time) {
+  const perBar = pulsesPerBar();
+  const beat = ((time % perBar) / sequence().beatLength + 1).toFixed(2).replace(/\.?0+$/, "");
+  return `bar ${Math.floor(time / perBar) + 1}, beat ${beat}`;
 }
 
 // Sets a pad's own filter mode. Save keeps it in the project.
@@ -1498,9 +1631,37 @@ function describeLength(length) {
   return `${shown} ${steps === 1 ? "step" : "steps"}`;
 }
 
-function newNoteLength(time) {
+// Pulses for a length in seconds at the tempo shown, ending by the pattern's end.
+function pulsesFor(seconds, time) {
+  const pulses = Math.max(1, Math.round((seconds * currentBpm() * PPQ) / 60));
+  return Math.min(pulses, sequence().lengthPulses - time);
+}
+
+/* A new note as long as its pad's sample plays. Until the sample is loaded it's one step
+   long, and it's lengthened once it is, unless its length was changed in the meantime. */
+function sampleNoteLength(time, pitch) {
+  const { seconds, later } = Kit.sampleLength(pitch);
+  if (seconds) return pulsesFor(seconds, time);
+  const fallback = Math.min(state.resolution, sequence().lengthPulses - time);
+  if (later) {
+    const notes = trackNotes();
+    later.then((found) => {
+      const note = notes.find((n) => n.note === pitch && n.time === time);
+      if (!found || !note || note.length !== fallback || state.lengthDrag?.note === note) return;
+      note.length = pulsesFor(found, time);
+      queueNoteBars();
+      renderChrome();
+      scheduleDraft();
+    });
+  }
+  return fallback;
+}
+
+function newNoteLength(time, pitch = null) {
+  if (state.newLength === "sample" && pitch !== null) return sampleNoteLength(time, pitch);
   const seq = sequence();
   const lengths = {
+    sample: state.resolution,
     off: state.resolution,
     step: state.resolution,
     beat: seq.beatLength,
@@ -1821,7 +1982,7 @@ function setCell(cell, on) {
 function addHits(note, time, velocity) {
   const notes = trackNotes();
   const spacing = state.resolution / state.repeat;
-  const length = state.repeat > 1 ? Math.max(1, Math.round(spacing)) : newNoteLength(time);
+  const length = state.repeat > 1 ? Math.max(1, Math.round(spacing)) : newNoteLength(time, note);
   for (let hit = 0; hit < state.repeat; hit += 1) {
     notes.push({ time: Math.round(time + hit * spacing), note, velocity, length });
   }
@@ -1922,6 +2083,10 @@ function fillNoteEditor() {
   for (const id of ["edit-velocity", "edit-length", "edit-offset", "edit-probability", "edit-pitch", "edit-fine"]) {
     $(id).setAttribute("aria-invalid", "false");
   }
+  const pad = track().pads.find((item) => item.note === state.editor.note)?.pad;
+  const back = Number.isInteger(pad) && padPlayMode(pad) === "reverse";
+  $("edit-reverse").setAttribute("aria-pressed", String(back));
+  $("edit-reverse").disabled = !Number.isInteger(pad) || Kit.soundKey(pad) === null;
 }
 
 // Notes must stay inside their step, or they would leave the step being edited.
@@ -2050,6 +2215,7 @@ function bindNoteEditor() {
     closeNoteEditor();
   });
   $("edit-done").addEventListener("click", () => closeNoteEditor());
+  $("edit-reverse").addEventListener("click", reverseEditorNotes);
   window.addEventListener("pointerdown", (event) => {
     if (!state.editor || $("note-editor").contains(event.target)) return;
     if (!event.target.closest("#grid")) closeNoteEditor({ restoreFocus: false });
@@ -2286,7 +2452,7 @@ function setUpRecorder() {
     notes: trackNotes,
     makeNote: (fields) => fields,
     // Off keeps each note as long as it was held.
-    fixedLength: (time) => (state.newLength === "off" ? null : newNoteLength(time)),
+    fixedLength: (time, note) => (state.newLength === "off" ? null : newNoteLength(time, note ?? null)),
     resolution: () => state.resolution,
     length: () => sequence().lengthPulses,
     playing: () => state.playing,
@@ -2969,7 +3135,10 @@ function bindControls() {
     state.channel = Number(event.target.value) - 1;
   });
   $("play").addEventListener("click", () => (state.playing ? stop() : play()));
-  $("bpm").addEventListener("change", announceTempo);
+  $("bpm").addEventListener("change", () => {
+    tempoEdited();
+    announceTempo();
+  });
   $("send").addEventListener("click", openSendDialog);
   for (const id of ["send-cancel", "send-cancel-top"]) $(id).addEventListener("click", () => $("send-dialog").close());
   $("send-start").addEventListener("click", () => {

@@ -84,6 +84,10 @@ Sample from samples on your computer:
   keep them out of this repository.
 - Drag pads onto each other to swap them, or Alt-drag to copy. A swap moves the
   pads' notes and knob moves in every sequence too, so patterns keep their sounds.
+- Each pad has a play mode, as on the MPC: One shot, Note on, Loop or Reverse. Set it
+  with the 1/N/L/R button on its row or the Kit tab's Play menu; Save keeps it. To
+  reverse a single hit, right-click it and press Reverse: it moves to a reversed copy of
+  its pad on the first empty pad. Loop is not yet checked against an MPC-saved project.
 - Choose **This computer (kit sounds)** in the Output menu to hear your patterns
   played through the kit from your computer, before saving it, even with no MPC
   connected. **MPC + this computer** plays both.
@@ -150,7 +154,8 @@ Clock, then click the button. This hasn't been confirmed on the hardware.
 
 ## Known limits
 
-- Live BPM is used for laptop playback and is not saved to the project.
+- The BPM is the project's tempo. Typing a new one is saved with the project, as
+  the master tempo and every sequence's tempo, so it opens at that tempo here and on the MPC.
 - Sample assignment is edited on the MPC.
 - Slots in use can be cleared but not removed from a project.
 - A project whose format can't be reproduced exactly can be viewed but not saved,
