@@ -612,7 +612,7 @@ async function discardChanges() {
 function unsavedWork() {
   const parts = [];
   if (savableKeys().length || (isBlank() && state.view.sequences.some((s) => notesOf(s).length))) parts.push("patterns");
-  if (state.tempo !== null) parts.push("a new tempo");
+  if (state.tempo !== null) parts.push("the tempo");
   if (modesChanged()) parts.push("play modes");
   if (Kit.hasChanges()) parts.push("kit pads");
   return parts;
@@ -620,27 +620,22 @@ function unsavedWork() {
 
 function newProject() {
   const parts = unsavedWork();
-  if (!parts.length) {
-    startBlank();
-    return;
-  }
-  $("new-what").textContent = isBlank()
-    ? `These ${parts.join(" and ")} aren't saved in a project yet.`
-    : `${state.projectName} has ${parts.join(" and ")} that aren't saved yet.`;
-  $("new-save").textContent = isBlank() ? "Save as\u2026" : "Save first";
-  $("new-dialog").showModal();
-}
-
-async function newAfterSave() {
-  $("new-dialog").close();
-  await saveProject();
-  // A cancelled or failed save leaves the work as it was, and nothing is cleared.
-  if (unsavedWork().length) return;
-  await startBlank();
+  return NewWork.run({
+    unsaved: parts.length > 0,
+    what: isBlank()
+      ? `Changes to ${parts.join(" and ")} aren't saved in a project yet.`
+      : `${state.projectName} has changes to ${parts.join(" and ")} that aren't saved yet.`,
+    lose: "New clears the patterns and the pads, to start again from blank. Changes you don't save are lost, and Undo can't bring them back.",
+    saveLabel: isBlank() ? "Save as\u2026" : "Save first",
+    save: async () => {
+      await saveProject();
+      return unsavedWork().length === 0;
+    },
+    start: startBlank,
+  });
 }
 
 async function startBlank() {
-  $("new-dialog").close();
   stop();
   Kit.discard();
   window.clearTimeout(state.draftTimer);
@@ -3189,13 +3184,10 @@ function bindControls() {
   $("to-card").addEventListener("click", copyToCard);
   $("discard").addEventListener("click", discardChanges);
   $("project-new").addEventListener("click", newProject);
-  $("new-save").addEventListener("click", newAfterSave);
-  $("new-discard").addEventListener("click", () => startBlank());
-  $("new-cancel").addEventListener("click", () => $("new-dialog").close());
 
   const typing = (target) => /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
   window.addEventListener("keydown", (event) => {
-    if ($("help").open || $("send-dialog").open || $("new-dialog").open) return;
+    if ($("help").open || $("send-dialog").open || NewWork.isOpen()) return;
     // Cmd+S saves into the project, and Cmd+Shift+S saves a new one.
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();

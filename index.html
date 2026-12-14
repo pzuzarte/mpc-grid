@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Grid</title>
-<link rel="stylesheet" href="style.css?v=202612130100">
+<link rel="stylesheet" href="style.css?v=202612140700">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("mpc-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -319,20 +319,6 @@
   <button id="discard" type="button">Discard changes</button>
 </footer>
 <p class="hint seq-only">Click: add or remove a step. Drag from an empty step: draw a note. Drag the left of a note: move its start. Drag the right of a note: change its length. Cmd-drag: fill steps. Right-click: edit a step. Shift-click: velocity. Alt-click: apply note repeat to a step. Hold a pad name to hear it, for as long as you hold it. Space: play and stop. T: triplets. 1-8: banks A-H.</p>
-<dialog id="new-dialog" class="help send-dialog" aria-labelledby="new-title">
-  <div class="help-head">
-    <h2 id="new-title">Save your changes first?</h2>
-  </div>
-  <div class="help-body">
-    <p id="new-what">This project has changes that aren't saved yet.</p>
-    <p>New clears the patterns and the pads, to start again from blank. Changes you don't save are lost, and Undo can't bring them back.</p>
-    <div class="send-actions">
-      <button id="new-cancel" type="button">Cancel</button>
-      <button id="new-discard" type="button">Don't save</button>
-      <button id="new-save" class="primary" type="button">Save first</button>
-    </div>
-  </div>
-</dialog>
 <dialog id="send-dialog" class="help send-dialog" aria-labelledby="send-title">
   <div class="help-head">
     <h2 id="send-title">Record into MPC</h2>
@@ -521,7 +507,8 @@
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031900"></script>
 <script src="sounds.js?v=202612032100"></script>
-<script src="app.js?v=202612130200"></script>
+<script src="new-work.js?v=202612140700"></script>
+<script src="app.js?v=202612140600"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {
