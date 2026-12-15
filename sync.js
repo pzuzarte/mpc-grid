@@ -36,15 +36,16 @@ const Sync = (() => {
     return clean;
   }
 
+  const cleanCues = (cues, bars) => cues.filter((cue) => cue && Number.isInteger(cue.bar) && cue.bar >= 0 && cue.bar < bars
+    && (cue.pattern === null || (Number.isInteger(cue.pattern) && cue.pattern >= 0 && cue.pattern < 16)
+      || (typeof cue.pattern === "string" && cue.pattern.length > 0 && cue.pattern.length <= 64))).map(cleanCue).sort((a, b) => a.bar - b.bar);
+
   function songPart(plan, name) {
     if (!plan || typeof plan !== "object" || !Number.isInteger(plan.bars) || plan.bars < 1) return null;
     const cues = plan.parts?.[name];
     if (!Array.isArray(cues)) return null;
-    const valid = cues.filter((cue) => cue && Number.isInteger(cue.bar) && cue.bar >= 0 && cue.bar < plan.bars
-      && (cue.pattern === null || (Number.isInteger(cue.pattern) && cue.pattern >= 0 && cue.pattern < 16)
-        || (typeof cue.pattern === "string" && cue.pattern.length > 0 && cue.pattern.length <= 64))).map(cleanCue);
     return {
-      name, bars: plan.bars, loop: Boolean(plan.loop), cues: valid.sort((a, b) => a.bar - b.bar),
+      name, bars: plan.bars, loop: Boolean(plan.loop), cues: cleanCues(cues, plan.bars),
       loops: cleanLoops(plan.loops, plan.bars), mutes: cleanMutes(plan.mutes),
     };
   }
@@ -55,19 +56,34 @@ const Sync = (() => {
   // The cue that starts at a bar, if one does.
   const songCue = (part, bar) => part.cues.find((cue) => cue.bar === bar);
 
+  /* After Song Grid changes what the grids play while the song plays, the cue in effect
+     at a bar that doesn't start one: the last that started at or before it, which the grid
+     takes up from where the block has got to. null when nothing changed, or a cue starts. */
+  function songLive(part, bar) {
+    if (!part.recued) return null;
+    part.recued = false;
+    if (songCue(part, bar)) return null;
+    return part.cues.filter((cue) => cue.bar <= bar).pop() || null;
+  }
+
   /* A song can have looped sections, which repeat each time they're reached until they're
      let go. While it plays, Song Grid can jump to another bar, or change which sections
      loop. Each move names the bar it happens on, counted from the start of playback however
      the song has moved, so every page makes it at the same moment. A move is
-     { atBar, toBar, loops, mutes }, where each is left out when it doesn't change, loops
-     is the new list of looped stretches, and mutes the grids muted from then on. */
+     { atBar, toBar, loops, mutes, parts }, where each is left out when it doesn't change,
+     loops is the new list of looped stretches, mutes the grids muted from then on, and
+     parts every grid's cues, when what they play was changed. */
   function songMove(data, bars) {
     if (!data || !Number.isInteger(data.atBar) || data.atBar < 1) return null;
     const move = { atBar: data.atBar };
     if (Number.isInteger(data.toBar) && data.toBar >= 0 && data.toBar < bars) move.toBar = data.toBar;
     if (Array.isArray(data.loops)) move.loops = cleanLoops(data.loops, bars);
     if (Array.isArray(data.mutes)) move.mutes = cleanMutes(data.mutes);
-    return "toBar" in move || "loops" in move || "mutes" in move ? move : null;
+    if (data.parts && typeof data.parts === "object") {
+      move.parts = Object.fromEntries(Object.entries(data.parts).filter(([name, cues]) => name.length <= 40 && Array.isArray(cues))
+        .slice(0, 16).map(([name, cues]) => [name, cleanCues(cues, bars)]));
+    }
+    return "toBar" in move || "loops" in move || "mutes" in move || "parts" in move ? move : null;
   }
 
   // The song bar that plays next. part also holds bar, the bar playing, played, how many
@@ -79,6 +95,10 @@ const Sync = (() => {
     for (const move of part.moves.filter((item) => item.atBar === part.played)) {
       if ("loops" in move) part.looping = move.loops;
       if ("mutes" in move) part.mutes = move.mutes;
+      if ("parts" in move && part.name && Array.isArray(move.parts[part.name])) {
+        part.cues = move.parts[part.name];
+        part.recued = true;
+      }
       if ("toBar" in move) {
         bar = move.toBar;
         jumped = true;
@@ -315,7 +335,7 @@ const Sync = (() => {
     };
   }
 
-  return { aligned, assetSlots, connect, songCue, songMove, songNextBar, songPart, songSilenced, songStart };
+  return { aligned, assetSlots, connect, songCue, songLive, songMove, songNextBar, songPart, songSilenced, songStart };
 })();
 
 if (typeof module !== "undefined") module.exports = Sync;

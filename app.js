@@ -2782,6 +2782,14 @@ function followSong() {
     state.nextPulse = 0;
     setStatus(song.off ? `Song: silent from bar ${bar + 1}.` : `Song: sequence ${cue.pattern + 1} from bar ${bar + 1}.`);
   }
+  // A change made in Song Grid while the song plays: from this bar, where the block has got to.
+  const live = Sync.songLive(song, bar);
+  if (live) {
+    song.off = !Number.isInteger(live.pattern);
+    if (!song.off && live.pattern !== state.currentKey) switchTo(live.pattern);
+    state.nextPulse = ((bar - live.bar) * SONG_BAR) % sequence().lengthPulses;
+    setStatus(song.off ? `Song: silent from bar ${bar + 1}.` : `Song: sequence ${live.pattern + 1} from bar ${bar + 1}.`);
+  }
   // Song Grid's mute and solo buttons can silence this grid from any bar.
   song.muted = song.off || Sync.songSilenced(song);
   return true;
