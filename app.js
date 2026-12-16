@@ -2839,7 +2839,33 @@ function renderPeers(names) {
 // Puts the sequences kept with a song in Song Grid back into the sequences they came
 // from, on this track. Nothing is sent to the MPC until you save. Undo brings back each
 // sequence as it was, one at a time. See sync.js.
-function loadAssets(assets) {
+/* Song Grid keeps a project with a song, as this grid's sound: { path, name }. As the song
+   starts, or on Load, the project is opened here, if it isn't open already, so the song
+   plays its sequences. A project on the card is opened from the library copy if the card
+   isn't there, as in MIDI mode. */
+async function openSongProject(data) {
+  const name = typeof data?.name === "string" ? data.name : "";
+  const path = typeof data?.path === "string" ? data.path : "";
+  if (!name || !/^(library|card):/.test(path)) return { ok: false, message: "That isn't a project MPC Grid can open." };
+  if (!backend?.open) return { ok: false, message: "This browser can't open projects." };
+  if (!isBlank() && state.projectName === name) return { ok: true, message: `${name} is already open.`, already: true };
+  const tries = [...new Set([path, `library:${path.replace(/^(library|card):/, "")}`])];
+  for (const option of tries) {
+    await openProject(option);
+    if (!isBlank() && state.projectName === name) return { ok: true, message: `Opened ${name} for the song.` };
+  }
+  return { ok: false, message: `Couldn't open the project ${name}. It may have been renamed or removed, or be only on the card.` };
+}
+
+async function loadAssets(assets) {
+  let opened = null;
+  if (assets?.sound?.data) {
+    opened = await openSongProject(assets.sound.data);
+    if (!opened.ok || !(Array.isArray(assets.patterns) && assets.patterns.length)) {
+      if (!opened.already) setStatus(`From Song Grid: ${opened.message}`, !opened.ok);
+      return opened;
+    }
+  }
   if (!state.view) return { ok: false, message: "Open a project first." };
   const put = [];
   let missing = 0;
@@ -2875,28 +2901,53 @@ function loadAssets(assets) {
 }
 
 /* What this grid can offer Song Grid for a song, to pick from: the sequences in the open
-   project with notes on this track. fetchPicked gives the ones picked, as assets. See sync.js. */
-function catalog() {
+   project with notes on this track. fetchPicked gives the ones picked, as assets. See sync.js.
+   Its projects are offered as the song's sound: picking one brings all its sequences. */
+async function catalog() {
+  const listing = await backend.projects();
+  const sounds = [];
+  const seen = new Set();
+  for (const [entries, meta] of [[listing.library, state.libraryName ? `In ${state.libraryName}` : "In this browser"], [listing.card, "On the card"]]) {
+    for (const entry of entries || []) {
+      if (seen.has(entry.name)) continue;
+      seen.add(entry.name);
+      sounds.push({ id: entry.path, label: entry.name, meta: entry.name === state.projectName ? `${meta}, open now` : meta });
+    }
+  }
   return {
     grid: collectAssets().patterns.map((item) => ({ id: item.id, label: item.label, meta: `${item.length}, ${item.notes} note${item.notes === 1 ? "" : "s"}` })),
-    patterns: [], sounds: [], note: "",
+    patterns: [], sounds, note: "",
   };
 }
 
-function fetchPicked({ patterns: ids = [] } = {}) {
+// A picked project comes with all its sequences that have notes, read from the project
+// without opening it here. Sequences ticked from the open project only come with it.
+async function fetchPicked({ patterns: ids = [], sound = null } = {}) {
   const list = Array.isArray(ids) ? ids : [];
-  return { patterns: collectAssets().patterns.filter((item) => list.includes(item.id)), sound: null };
+  if (typeof sound !== "string" || !sound) return { patterns: collectAssets().patterns.filter((item) => list.includes(item.id)), sound: null };
+  const opened = await backend.open({ path: sound });
+  const fromOpen = opened.name === state.projectName && !isBlank();
+  return {
+    patterns: fromOpen ? collectAssets().patterns : sequencesAsAssets(opened.view.sequences, opened.view.tracks[0]?.name),
+    sound: { id: `project:${opened.name}`, label: opened.name, data: { path: sound, name: opened.name } },
+  };
 }
 
-// What Song Grid keeps of this grid for a song: its patterns, and its sound where it has
-// one. See sync.js.
-function collectAssets() {
-  const patterns = (state.view?.sequences || []).filter((seq) => notesOf(seq).length).map((seq) => ({
+function sequencesAsAssets(sequences, trackName) {
+  const notesIn = (seq) => seq.notes?.[trackName] || [];
+  return (sequences || []).filter((seq) => notesIn(seq).length).map((seq) => ({
     id: `seq:${seq.key}`, ref: seq.key, label: seq.name || `Sequence ${seq.key + 1}`,
-    length: `${Math.round((seq.lengthPulses / pulsesPerBar(seq)) * 100) / 100} bars`, notes: notesOf(seq).length,
-    data: { key: seq.key, name: seq.name, lengthPulses: seq.lengthPulses, beatsPerBar: seq.beatsPerBar, beatLength: seq.beatLength, notes: JSON.parse(JSON.stringify(notesOf(seq))) },
+    length: `${Math.round((seq.lengthPulses / pulsesPerBar(seq)) * 100) / 100} bars`, notes: notesIn(seq).length,
+    data: { key: seq.key, name: seq.name, lengthPulses: seq.lengthPulses, beatsPerBar: seq.beatsPerBar, beatLength: seq.beatLength, notes: JSON.parse(JSON.stringify(notesIn(seq))) },
   }));
-  return { patterns, sound: null };
+}
+
+// What Song Grid keeps of this grid for a song: the open project's sequences, and the
+// project itself, as its sound. See sync.js.
+function collectAssets() {
+  const patterns = state.view ? sequencesAsAssets(state.view.sequences, track().name) : [];
+  const sound = isBlank() || !state.projectName ? null : { id: `project:${state.projectName}`, label: state.projectName, data: { path: state.path, name: state.projectName } };
+  return { patterns, sound };
 }
 
 const link = Sync.connect({
