@@ -103,7 +103,8 @@ function makeSequence(key, bars, bpm, beatsPerBar, beatLength, trackName) {
 }
 
 const isBlank = () => state.path === BLANK_PATH;
-const track = () => state.view.tracks[0];
+// Nothing until the first view has loaded: the Kit tab can be drawn before then.
+const track = () => state.view?.tracks[0];
 const sequenceByKey = (key) => state.view.sequences.find((s) => s.key === key);
 const sequence = () => sequenceByKey(state.currentKey);
 const notesOf = (seq) => seq.notes[track().name] || [];
@@ -3332,6 +3333,7 @@ async function start() {
     state.view = blankView();
     backend = localOnlyBackend();
     renderAll();
+    Kit.refresh();
     setStatus(`This browser can't use ${missing.join(", ")}. Please use a current Chrome or Edge.`, true);
     await initMidi();
     return;
