@@ -323,13 +323,13 @@ const Kit = (() => {
 
   const playModeOf = (pad) => (typeof padPlayMode === "function" ? padPlayMode(pad) : "oneShot");
 
-  function play(buffer, voice, start = 0, end = 0, backwards = false) {
+  function play(buffer, voice, start = 0, end = 0, backwards = false, pad = null) {
     const ctx = audio();
     kit.voices.get(voice)?.stop();
     const source = ctx.createBufferSource();
     const part = region(buffer, start, end, backwards);
     source.buffer = part.buffer;
-    source.connect(ctx.destination);
+    source.connect(pad === null ? ctx.destination : KnobFx.outputFor(ctx, pad));
     source.start(0, part.from, part.length);
     source.onended = () => { if (kit.voices.get(voice) === source) kit.voices.delete(voice); };
     kit.voices.set(voice, source);
@@ -362,7 +362,7 @@ const Kit = (() => {
     }
     try {
       const buffer = await bufferFor(sound.key, sound.name, sound.read);
-      play(buffer, `pad:${pad}`, sound.start, sound.end, playModeOf(pad) === "reverse");
+      play(buffer, `pad:${pad}`, sound.start, sound.end, playModeOf(pad) === "reverse", pad);
     } catch (error) {
       say(`Couldn't play ${sound.now.sample}: ${error.message}`, true);
     }
@@ -423,7 +423,7 @@ const Kit = (() => {
     if (cents) source.playbackRate.value = 2 ** (cents / 1200);
     const gain = ctx.createGain();
     gain.gain.value = velocity / 127;
-    source.connect(gain).connect(ctx.destination);
+    source.connect(gain).connect(KnobFx.outputFor(ctx, pad));
     const previous = noteVoices.get(pad);
     if (previous) fade(previous, when);
     // A looping pad goes round its part of the sample until its note ends.
@@ -1041,12 +1041,17 @@ const Kit = (() => {
         node.draggable = Boolean(now.sample);
         node.append(make("span", "kit-pad-number", `PAD ${number + 1}`), make("span", "kit-pad-key", PAD_KEYS[number].toUpperCase()));
         node.append(make("span", "kit-pad-name", now.sample || ""));
+        const fx = Boolean(now.sample) && KnobFx.isOn(pad);
+        node.classList.toggle("fx", fx);
+        // Beside the number, where it can't cover the sample's name.
+        if (fx) node.querySelector(".kit-pad-number").replaceChildren(`${number + 1} `, make("span", "kit-pad-fx", "FX"));
         node.title = `${padName(pad)}${now.sample ? `: ${now.sample}` : ", empty"}. Click to hear it and select it. Drag it onto another pad to swap them, or Alt-drag to copy.`;
         pads.push(node);
       }
     }
     el("kit-pads").replaceChildren(...pads);
     renderPadInfo();
+    KnobFx.render();
   }
 
   function renderPadInfo() {
@@ -1071,19 +1076,23 @@ const Kit = (() => {
     }
     el("kit-pad-hear").disabled = !now.sample;
     el("kit-pad-clear").disabled = !now.sample;
+    el("kit-pad-fx").disabled = !KnobFx.now();
+    el("kit-pad-fx").setAttribute("aria-pressed", String(KnobFx.isOn(pad)));
     el("kit-pad-revert").disabled = !now.changed;
     el("kit-undo").disabled = !kit.history.length;
     const count = kit.changes.size;
     const pill = el("kit-changes");
-    pill.textContent = count ? `${count} pad(s) changed, not saved` : "No changes";
-    pill.className = count ? "pill warn" : "pill";
+    const unsaved = [count && `${count} pad(s)`, KnobFx.hasChanges() && "Knob FX"].filter(Boolean).join(" and ");
+    pill.textContent = unsaved ? `${unsaved} changed, not saved` : "No changes";
+    pill.className = unsaved ? "pill warn" : "pill";
     // The page's Save buttons know about the kit's changes too.
     if (typeof updateFileButtons === "function" && state.view) updateFileButtons();
     const save = el("kit-save");
-    save.disabled = isBlank() ? !count : el("project-save").disabled;
+    const nothing = !count && !KnobFx.hasChanges();
+    save.disabled = isBlank() ? nothing : el("project-save").disabled;
     save.title = isBlank() ? "Saves a new project in your library with these pads, your patterns, and the new samples in its folder"
       : `Saves these pads and your patterns into ${state.projectName}, with the new samples in its folder. The previous version is kept as a backup. (Cmd+S)`;
-    el("kit-save-as").disabled = isBlank() ? !count : el("project-save-as").disabled;
+    el("kit-save-as").disabled = isBlank() ? nothing : el("project-save-as").disabled;
   }
 
   /* ---------- Tabs ---------- */
@@ -1182,6 +1191,12 @@ const Kit = (() => {
       const node = event.target.closest(".kit-pad");
       if (!node || event.button !== 0) return;
       const pad = Number(node.dataset.pad);
+      if (KnobFx.isChoosing()) {
+        selectPad(pad, { keepBank: true });
+        KnobFx.toggle(pad);
+        hearPad(pad);
+        return;
+      }
       // Heard on press, as on the MPC, without waiting for the click.
       hearPad(pad);
       if (pad !== kit.selected) {
@@ -1300,6 +1315,11 @@ const Kit = (() => {
       setPadPlayMode(kit.selected, event.target.value);
       hearPad(kit.selected);
     });
+    el("kit-pad-fx").addEventListener("click", () => {
+      KnobFx.toggle(kit.selected);
+      hearPad(kit.selected);
+    });
+    KnobFx.init();
     el("kit-pad-clear").addEventListener("click", () => clearPad());
     el("kit-pad-revert").addEventListener("click", () => revertPad());
     el("kit-undo").addEventListener("click", () => undo());
@@ -1413,6 +1433,7 @@ const Kit = (() => {
     // The pad whose project settings a pad's sound comes with: itself, or the pad it was copied from.
     soundFrom: (pad) => padNow(pad).from ?? pad,
     refresh: () => { if (el("kit-pads")) renderPads(); },
+    refreshInfo: renderPadInfo,
     soundKey,
     copyToSpare,
     hasChanges: () => kit.changes.size > 0,

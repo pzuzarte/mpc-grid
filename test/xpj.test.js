@@ -43,7 +43,7 @@ test("a project that can't be reproduced exactly can be viewed but not saved", a
 test("view lists drum tracks, pads, notes and tempo as plain numbers", async () => {
   const view = Xpj.view(await makeProject());
   assert.deepEqual(view.tracks.map((t) => t.name), ["Drum 001"]);
-  assert.deepEqual(view.tracks[0].pads[0], { pad: 0, note: 36, sample: "Kick", file: "", start: 0, end: 0, filterType: null, cutoff: 1, resonance: 0, coarseTune: 0, fineTune: 0, oneShot: true, playMode: "oneShot" });
+  assert.deepEqual(view.tracks[0].pads[0], { pad: 0, note: 36, sample: "Kick", file: "", start: 0, end: 0, filterType: null, cutoff: 1, resonance: 0, coarseTune: 0, fineTune: 0, oneShot: true, playMode: "oneShot", fx: false });
   assert.deepEqual(view.sequences[0].notes["Drum 001"], [
     { time: 0, note: 36, velocity: 1, length: 100, probability: 50 },
   ]);
@@ -432,13 +432,88 @@ test("play modes are written as the MPC has them, and read back", async () => {
   assert.throws(() => Xpj.setPadModes(saved, track, [{ pad: 0, mode: "sideways" }]), /Not a play mode/);
 });
 
-test("play mode edits are left for after the kit, and applied by applyPadModes", async () => {
+test("play mode edits are left for after the kit, and applied by applyPadEdits", async () => {
   const project = await blankProject();
   const track = Xpj.view(project).tracks[0].name;
   drumPads(project)[5].layersv[0].sampleName = "Hit";
   const edits = [{ track, padModes: [{ pad: 5, mode: "reverse" }] }];
   Xpj.applyEdits(project, edits);
   assert.equal(drumPads(project)[5].layersv[0].direction, 0);
-  Xpj.applyPadModes(project, edits);
+  Xpj.applyPadEdits(project, edits);
   assert.equal(drumPads(project)[5].layersv[0].direction, 1);
+});
+
+const fxCopies = ({ data }) => [
+  data.mixer.submixes[0],
+  data.tracks.find((t) => t.program?.type === 8).program,
+  data.mixer.input,
+].map((node) => node.mixable.inserts.effects[0]);
+const reopened = async (project) => Xpj.parse(await Xpj.serialise(project));
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
+
+test("a project's Knob FX and the pads that use it are read", async () => {
+  const view = Xpj.view(await blankProject());
+  assert.deepEqual(view.knobFx, { name: "LP Filter", enabled: true, settings: { Freq: 1, Res: 0 } });
+  assert.ok(view.tracks[0].pads.every((pad) => pad.fx));
+  // A project without a mixer has none.
+  assert.equal(Xpj.view(await makeProject()).knobFx, null);
+});
+
+test("Knob FX settings change only their own values, in every copy of the effect", async () => {
+  const project = await blankProject();
+  const before = await textOf(project);
+  const states = fxCopies(project).map((slot) => slot.plugin.state);
+  Xpj.setKnobFx(project, { name: "LP Filter", settings: { Freq: 0.5, Res: 0.25 } });
+  const saved = await reopened(project);
+  assert.deepEqual(Xpj.view(saved).knobFx.settings, { Freq: 0.5, Res: 0.25 });
+  assert.equal(new Set(fxCopies(saved).map((slot) => slot.plugin.state)).size, 1);
+  assert.deepEqual(fxCopies(saved).map((slot) => slot.enable), [true, true, false]);
+  // Put back, the project is the same, byte for byte.
+  Xpj.setKnobFx(saved, { name: "LP Filter", settings: { Freq: 1, Res: 0 } });
+  assert.deepEqual(fxCopies(saved).map((slot) => slot.plugin.state), states);
+  assert.equal(await textOf(saved), before);
+});
+
+test("the Knob FX can change to another effect and back", async () => {
+  const project = await blankProject();
+  const before = await textOf(project);
+  Xpj.setKnobFx(project, { name: "Delay Tape Sync", settings: { DryWet: 0.6 } });
+  const saved = await reopened(project);
+  const { name, settings } = Xpj.view(saved).knobFx;
+  assert.equal(name, "Delay Tape Sync");
+  assert.equal(Object.keys(settings).length, 11);
+  near(settings.DryWet, 0.6);
+  near(settings.Feedbk, 0.3);
+  for (const { plugin } of fxCopies(saved)) {
+    assert.equal(Number(plugin.description.uid), 1094932056);
+    assert.equal(plugin.description.fileOrIdentifier, "Delay Tape Sync");
+    assert.match(plugin.state, /^233\./); // As long as the MPC's own.
+  }
+  // A new LP Filter's settings are the same as the ones the MPC wrote.
+  Xpj.setKnobFx(saved, { name: "LP Filter" });
+  assert.equal(await textOf(saved), before);
+});
+
+test("pads are sent through the Knob FX or past it, after the kit is in place", async () => {
+  const project = await blankProject();
+  const track = Xpj.view(project).tracks[0].name;
+  const edits = [{ track, padFx: [{ pad: 0, on: false }, { pad: 5, on: false }, { pad: 5, on: true }], knobFx: { name: "LP Filter", settings: { Res: 0.5 } } }];
+  Xpj.applyEdits(project, edits);
+  assert.ok(Xpj.view(project).tracks[0].pads.every((pad) => pad.fx));
+  Xpj.applyPadEdits(project, edits);
+  const view = Xpj.view(await reopened(project));
+  assert.deepEqual(view.tracks[0].pads.filter((pad) => !pad.fx).map((pad) => pad.pad), [0]);
+  assert.equal(view.knobFx.settings.Res, 0.5);
+});
+
+test("Knob FX changes that can't be made are refused", async () => {
+  const project = await blankProject();
+  assert.throws(() => Xpj.setKnobFx(project, { name: "Spring Reverb" }), /Can't change/);
+  assert.throws(() => Xpj.setKnobFx(project, { name: "LP Filter", settings: { Mix: 0.5 } }), /no setting/);
+  assert.throws(() => Xpj.setKnobFx(project, { name: "LP Filter", settings: { Freq: 1.5 } }), /out of range/);
+  assert.throws(() => Xpj.setPadFx(project, "Drum 001", [{ pad: 500, on: true }]), /can't be sent/);
+  // An effect whose settings can't be read is shown by name, and its pads can still be chosen.
+  for (const { plugin } of fxCopies(project)) { plugin.description.name = "Mystery"; plugin.state = "3.abcd"; }
+  assert.deepEqual(Xpj.view(project).knobFx, { name: "Mystery", enabled: true, settings: null });
+  assert.throws(() => Xpj.setKnobFx(project, { name: "Mystery", settings: { Freq: 1 } }), /Can't read/);
 });

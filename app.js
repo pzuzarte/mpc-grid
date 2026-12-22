@@ -46,6 +46,8 @@ const state = {
   editor: null,
   lanes: [], // Pads with a knob lane open under the grid: { note, parameter }.
   padFilters: {}, // Pads' own filter modes changed here and not saved yet: { track: { pad: type } }.
+  padFx: {}, // Pads put through the Knob FX or taken off it, not saved yet: { track: { pad: on } }.
+  knobFx: null, // The Knob FX as changed here and not saved yet: { name, settings }.
   padModes: {}, // Pads' play modes changed here and not saved yet: { track: { pad: mode } }.
   sysex: false, // Whether Chrome allowed SysEx, which live knobs need.
   liveSent: new Map(), // Knobs moved live on the MPC: key -> { pad, parameter }.
@@ -75,13 +77,15 @@ const state = {
 function blankView() {
   const pads = [];
   for (let pad = 0; pad < BANKS.length * PADS_PER_BANK; pad += 1) {
-    pads.push({ pad, note: (36 + pad) % 128, sample: "" });
+    pads.push({ pad, note: (36 + pad) % 128, sample: "", fx: true });
   }
   return {
     bpm: 120,
     currentSequence: 0,
     tracks: [{ name: BLANK_TRACK, pads, volume: 0.7079457640647888, pan: 0.5 }],
     sequences: [makeSequence(0, 2, 120, 4, PPQ, BLANK_TRACK)],
+    // As blank.xpj has it: every pad through a filter that's wide open.
+    knobFx: { name: "LP Filter", enabled: true, settings: { Freq: 1, Res: 0 } },
   };
 }
 
@@ -334,6 +338,7 @@ async function loadView(view) {
   // Pad filter modes changed here and not saved yet.
   state.padFilters = draft?.padFilters && typeof draft.padFilters === "object" ? draft.padFilters : {};
   state.padModes = draft?.padModes && typeof draft.padModes === "object" ? draft.padModes : {};
+  KnobFx.restore(draft);
   for (const item of state.view.tracks || []) {
     for (const pad of item.pads) {
       const type = state.padFilters[item.name]?.[pad.pad];
@@ -368,12 +373,12 @@ function savableKeys() {
 
 function hasChanges() {
   return isBlank()
-    ? state.view.sequences.some((s) => notesOf(s).length) || state.tempo !== null || modesChanged()
-    : savableKeys().length > 0 || state.tempo !== null || modesChanged();
+    ? state.view.sequences.some((s) => notesOf(s).length) || state.tempo !== null || padsChanged()
+    : savableKeys().length > 0 || state.tempo !== null || padsChanged();
 }
 
 // Something to save into the open project: patterns, the tempo or the kit.
-const hasProjectChanges = () => savableKeys().length > 0 || state.tempo !== null || modesChanged() || Kit.hasChanges();
+const hasProjectChanges = () => savableKeys().length > 0 || state.tempo !== null || padsChanged() || Kit.hasChanges();
 
 /* The tempo a save writes, or null to leave the project's own. A project made from the
    blank pads always gets the tempo shown here, as the blank project has its own. */
@@ -449,13 +454,20 @@ function editsFor(keys) {
   if (modes && Object.keys(modes).length) {
     edits.push({ track: track().name, padModes: Object.entries(modes).map(([pad, mode]) => ({ pad: Number(pad), mode })) });
   }
+  const fx = KnobFx.edit();
+  if (fx) edits.push(fx);
   return edits;
 }
 
 // After a save, the open patterns match the saved file.
 function markSaved(saved, keys) {
   state.padFilters = {};
+  // The open project's pads are as saved now, without reading it again.
+  for (const item of state.view.tracks || []) {
+    for (const pad of item.pads) pad.playMode = state.padModes[item.name]?.[pad.pad] || pad.playMode;
+  }
   state.padModes = {};
+  KnobFx.keep();
   state.tempo = null;
   state.path = saved.path;
   state.projectName = saved.name;
@@ -523,6 +535,7 @@ async function afterSave(saved, keys, kit) {
   } else {
     await refreshProjects();
     renderAll();
+    Kit.refresh();
   }
 }
 
@@ -614,6 +627,7 @@ function unsavedWork() {
   if (savableKeys().length || (isBlank() && state.view.sequences.some((s) => notesOf(s).length))) parts.push("patterns");
   if (state.tempo !== null) parts.push("the tempo");
   if (modesChanged()) parts.push("play modes");
+  if (KnobFx.hasChanges()) parts.push("Knob FX");
   if (Kit.hasChanges()) parts.push("kit pads");
   return parts;
 }
@@ -663,6 +677,8 @@ function writeDraft() {
     sequences: state.view.sequences,
     padFilters: state.padFilters,
     padModes: state.padModes,
+    padFx: state.padFx,
+    knobFx: state.knobFx,
     dirty: [...state.dirty],
     currentKey: state.currentKey,
     kitSwaps: Kit.unsavedSwaps(),
@@ -1078,6 +1094,8 @@ const PLAY_MODES = [
 ];
 const playModeInfo = (mode) => PLAY_MODES.find((item) => item.mode === mode) || PLAY_MODES[0];
 const modesChanged = () => Object.values(state.padModes || {}).some((pads) => Object.keys(pads).length);
+// Pads' play modes or the Knob FX changed here, and not saved yet.
+const padsChanged = () => modesChanged() || KnobFx.hasChanges();
 
 // The play mode the project gives a pad, from the pad its sound now comes from.
 function projectPlayMode(pad) {

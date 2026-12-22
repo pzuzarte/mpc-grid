@@ -173,10 +173,171 @@ const Xpj = (() => {
     }
   }
 
-  // The play mode edits among a save's edits, applied once the kit is in place.
-  function applyPadModes(project, edits) {
-    for (const edit of edits || []) {
-      if (edit && Array.isArray(edit.padModes)) setPadModes(project, edit.track, edit.padModes);
+  /* Knob FX: the MPC Sample's one insert effect, which any of the pads can play through.
+     The effect is on Submix 1, and is repeated on that submix's track and, switched off,
+     on the input. A pad plays through it when its audio route is 1 (Submix 1), and goes
+     straight to the output at 2. An effect's settings are a small binary block, written as
+     text in JUCE's own base 64: a header, then each setting's name and its value as a
+     32-bit float from 0 to 1. Worked out from projects saved by firmware 1.3.0.12. */
+  const FX_ROUTE = 1;
+  const DIRECT_ROUTE = 2;
+  const STATE_CHARS = ".ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+";
+  const STATE_HEADER = 29;
+  const STATE_END = "PRESETNAME";
+  // The effects a project can be changed to, with the settings each starts with.
+  const KNOB_FX = [
+    { name: "LP Filter", uid: 1094932066, settings: [["Freq", 1], ["Res", 0]] },
+    {
+      name: "Delay Tape Sync",
+      uid: 1094932056,
+      settings: [["DryWet", 0.3], ["Feedbk", 0.3], ["Head1", 1], ["Head2", 0], ["Head3", 0], ["Head4", 0],
+        ["Ramp", 0.5], ["Spread", 0.5], ["Time", 0.375], ["Tone", 0.5], ["WowFlut", 0.5]],
+    },
+  ];
+
+  function stateBytes(text) {
+    const match = /^(\d+)\.([.A-Za-z0-9+]*)$/.exec(typeof text === "string" ? text : "");
+    if (!match || Number(match[1]) > 1e6) return null;
+    const bytes = new Uint8Array(Number(match[1]));
+    [...match[2]].forEach((char, index) => {
+      const value = STATE_CHARS.indexOf(char);
+      for (let bit = 0; bit < 6; bit += 1) {
+        const at = index * 6 + bit;
+        if ((value >> bit) & 1 && at >> 3 < bytes.length) bytes[at >> 3] |= 1 << (at & 7);
+      }
+    });
+    return bytes;
+  }
+
+  function stateText(bytes) {
+    let text = `${bytes.length}.`;
+    for (let start = 0; start < bytes.length * 8; start += 6) {
+      let value = 0;
+      for (let bit = 0; bit < 6; bit += 1) {
+        const at = start + bit;
+        if (at >> 3 < bytes.length && (bytes[at >> 3] >> (at & 7)) & 1) value |= 1 << bit;
+      }
+      text += STATE_CHARS[value];
+    }
+    return text;
+  }
+
+  // Where each setting's value is in the block, as [{ name, at, value }], or null if it isn't one we can read.
+  function stateSettings(bytes) {
+    if (!bytes || bytes.length < STATE_HEADER) return null;
+    const data = new DataView(bytes.buffer);
+    const ascii = (from, length) => String.fromCharCode(...bytes.subarray(from, from + length));
+    if (ascii(0, 4) !== "ACVS" || bytes[8] !== 1) return null;
+    const count = data.getUint32(9, true) - 1;
+    const settings = [];
+    let at = STATE_HEADER;
+    while (settings.length < count) {
+      if (at + 8 > bytes.length) return null;
+      const length = data.getUint32(at, true);
+      const valueAt = at + 8 + length;
+      if (length < 1 || length > 64 || valueAt + 4 > bytes.length) return null;
+      const name = ascii(at + 8, length);
+      const value = data.getFloat32(valueAt, true);
+      if (!/^[\x20-\x7e]+$/.test(name) || !(value >= 0 && value <= 1)) return null;
+      settings.push({ name, at: valueAt, value });
+      at = valueAt + 4;
+    }
+    return settings.length && ascii(at + 1, STATE_END.length) === STATE_END ? settings : null;
+  }
+
+  // A new settings block, laid out as the MPC writes it.
+  function newState(settings) {
+    const size = STATE_HEADER + settings.reduce((sum, [name]) => sum + 12 + name.length, 0) + 1 + STATE_END.length + 4;
+    const bytes = new Uint8Array(size);
+    const data = new DataView(bytes.buffer);
+    const write = (text, at) => { for (let i = 0; i < text.length; i += 1) bytes[at + i] = text.charCodeAt(i); };
+    write("ACVS", 0);
+    bytes[8] = 1;
+    data.setUint32(9, settings.length + 1, true);
+    let at = STATE_HEADER;
+    for (const [name, value] of settings) {
+      data.setUint32(at, name.length, true);
+      write(name, at + 8);
+      data.setFloat32(at + 8 + name.length, value, true);
+      at += 12 + name.length;
+    }
+    write(STATE_END, at + 1);
+    data.setUint32(at + 1 + STATE_END.length, 1, true);
+    return stateText(bytes);
+  }
+
+  // Every copy of the Knob FX slot, Submix 1's first, or none if the project isn't laid out as expected.
+  function fxSlots(project) {
+    const { mixer, tracks } = project.data;
+    const submix = mixer?.submixes?.[0];
+    const slot = (node) => node?.mixable?.inserts?.effects?.[0];
+    if (!slot(submix)?.plugin?.description) return [];
+    const name = slot(submix).plugin.description.name;
+    const track = tracks.find((item) => item.program?.type === 8 && item.name === submix.name);
+    return [submix, track?.program, mixer.input].map(slot)
+      .filter((item) => item?.plugin?.description?.name === name);
+  }
+
+  // The project's Knob FX as { name, enabled, settings: { name: 0..1 } or null }, or null if it has none.
+  function knobFxOf(project) {
+    const [slot] = fxSlots(project);
+    if (!slot) return null;
+    const settings = stateSettings(stateBytes(slot.plugin.state));
+    return {
+      name: slot.plugin.description.name,
+      enabled: slot.enable !== false,
+      settings: settings && Object.fromEntries(settings.map((item) => [item.name, item.value])),
+    };
+  }
+
+  /* Changes the effect, its settings, or both: { name, settings: { name: 0..1 } }. Settings
+     not given stay as they are. */
+  function setKnobFx(project, { name, settings = {} }) {
+    const slots = fxSlots(project);
+    if (!slots.length) throw new XpjError("This project has no Knob FX to change.");
+    const known = KNOB_FX.find((item) => item.name === name);
+    for (const { plugin } of slots) {
+      if (plugin.description.name !== name) {
+        if (!known) throw new XpjError(`Can't change to the effect ${JSON.stringify(name)}.`);
+        Object.assign(plugin.description, { name, descriptiveName: name, fileOrIdentifier: name, uid: known.uid });
+        Object.assign(plugin, { state: newState(known.settings), programNumber: 0, presetName: "", presetEdited: false });
+      }
+      const bytes = stateBytes(plugin.state);
+      const places = stateSettings(bytes);
+      const wanted = Object.entries(settings);
+      if (wanted.length && !places) throw new XpjError(`Can't read the settings of ${name}.`);
+      for (const [setting, value] of wanted) {
+        const place = places.find((item) => item.name === setting);
+        if (!place) throw new XpjError(`${name} has no setting called ${JSON.stringify(setting)}.`);
+        if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new XpjError(`${setting} is out of range.`);
+        new DataView(bytes.buffer).setFloat32(place.at, value, true);
+      }
+      if (wanted.length) plugin.state = stateText(bytes);
+    }
+  }
+
+  // Sets which pads play through the Knob FX: changes is [{pad, on}].
+  function setPadFx(project, trackName, changes) {
+    const track = project.data.tracks.find((item) => item.name === trackName && isDrumTrack(item));
+    if (!track) throw new XpjError(`No drum track called ${JSON.stringify(trackName)}.`);
+    if (!fxSlots(project).length) throw new XpjError("This project has no Knob FX to change.");
+    for (const { pad, on } of changes) {
+      const route = track.program.drum.instruments[pad]?.mixable?.audioRoute;
+      if (!route) throw new XpjError(`Pad ${pad + 1} can't be sent to the Knob FX.`);
+      route.destination = on ? FX_ROUTE : DIRECT_ROUTE;
+      route.audioRouteSubIndex = 0;
+    }
+  }
+
+  // The edits to pads and the Knob FX among a save's edits, applied once the kit is in place.
+  const isPadEdit = (edit) => edit !== null && typeof edit === "object" && edit.sequence === undefined
+    && (Array.isArray(edit.padModes) || Array.isArray(edit.padFx) || Boolean(edit.knobFx));
+
+  function applyPadEdits(project, edits) {
+    for (const edit of (edits || []).filter(isPadEdit)) {
+      if (edit.padModes) setPadModes(project, edit.track, edit.padModes);
+      if (edit.knobFx) setKnobFx(project, edit.knobFx);
+      if (edit.padFx) setPadFx(project, edit.track, edit.padFx);
     }
   }
 
@@ -212,6 +373,8 @@ const Xpj = (() => {
         // One shot plays the whole sample; otherwise it stops when the note ends.
         oneShot: instrument.synthSection?.ampEnvelope?.OneShot?.value0 !== false,
         playMode: playModeOf(instrument),
+        // Whether the pad plays through the Knob FX.
+        fx: num(instrument.mixable?.audioRoute?.destination) === FX_ROUTE,
       });
     });
     return rows;
@@ -275,6 +438,7 @@ const Xpj = (() => {
         pan: num(track.pan ?? 0.5),
       })),
       sequences,
+      knobFx: knobFxOf(project),
       canSave: project.lossless,
     };
   }
@@ -527,8 +691,8 @@ const Xpj = (() => {
         setTempo(project, edit.tempo);
         continue;
       }
-      // Play modes come after the kit: see applyPadModes.
-      if (edit !== null && typeof edit === "object" && Array.isArray(edit.padModes) && edit.sequence === undefined) continue;
+      // Pads' settings and the Knob FX come after the kit: see applyPadEdits.
+      if (isPadEdit(edit)) continue;
       if (edit === null || typeof edit !== "object" || !Array.isArray(edit.notes)) {
         throw new XpjError("Bad edit.");
       }
@@ -664,6 +828,7 @@ const Xpj = (() => {
     DATA_SUFFIX,
     FILTER,
     FILTER_MODES,
+    KNOB_FX,
     PITCH,
     PITCH_STEPS,
     PLAY_MODES,
@@ -672,7 +837,7 @@ const Xpj = (() => {
     XpjError,
     addSequence,
     applyEdits,
-    applyPadModes,
+    applyPadEdits,
     cleanName,
     clips,
     findSequence,
@@ -685,6 +850,8 @@ const Xpj = (() => {
     setPadFilters,
     setPadModes,
     setKit,
+    setKnobFx,
+    setPadFx,
     setSequenceLength,
     view,
   };

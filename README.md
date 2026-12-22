@@ -88,6 +88,11 @@ Sample from samples on your computer:
   with the 1/N/L/R button on its row or the Kit tab's Play menu; Save keeps it. To
   reverse a single hit, right-click it and press Reverse: it moves to a reversed copy of
   its pad on the first empty pad. Loop is not yet checked against an MPC-saved project.
+- **Knob FX**, under the pads, is the MPC Sample's one insert effect. Press **Choose
+  pads** and click the pads that play through it, or use **FX** for the selected pad.
+  It can switch between LP Filter and Tape Delay, or edit the settings of whichever
+  effect the project was saved with. This computer plays a stand-in for the effect, not
+  the MPC's own sound. Edited projects are not yet checked on an MPC Sample.
 - Choose **This computer (kit sounds)** in the Output menu to hear your patterns
   played through the kit from your computer, before saving it, even with no MPC
   connected. **MPC + this computer** plays both.

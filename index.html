@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Grid</title>
-<link rel="stylesheet" href="style.css?v=202612140700">
+<link rel="stylesheet" href="style.css?v=202612221600">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("mpc-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -214,10 +214,26 @@
           <option value="reverse">Reverse</option>
         </select>
       </label>
+      <button id="kit-pad-fx" class="toggle" type="button" aria-pressed="false" title="Plays this pad through the Knob FX">FX</button>
       <button id="kit-pad-hear" type="button">Hear</button>
       <button id="kit-pad-clear" type="button" data-icon="clear" title="Takes the sample off this pad">Empty pad</button>
       <button id="kit-pad-revert" type="button" title="Puts this pad back as the project has it">Put back</button>
       <button id="kit-undo" type="button" data-icon="undo" title="Undo the last kit change (Cmd+Z)">Undo</button>
+    </div>
+    <div id="kit-fx" class="kit-fx" role="group" aria-label="Knob FX">
+      <div class="kit-foot">
+        <label class="kit-mode" title="The MPC Sample's Knob FX: one effect, which the pads you choose play through. Save keeps it in the project.">Knob FX
+          <select id="fx-effect"></select>
+        </label>
+        <span id="fx-pads" class="pill"></span>
+        <div class="spacer"></div>
+        <button id="fx-choose" class="toggle" type="button" aria-pressed="false" title="Click pads to turn the effect on or off for them">Choose pads</button>
+        <button id="fx-all" type="button" title="Puts every pad, in all banks, through the effect">All pads</button>
+        <button id="fx-none" type="button" title="Takes every pad off the effect">No pads</button>
+        <button id="fx-put-back" type="button" title="Puts the effect and its pads back as the project has them">Put back</button>
+      </div>
+      <div id="fx-controls" class="snd-controls"></div>
+      <p id="fx-note" class="kit-pad-info fx-note" aria-live="polite"></p>
     </div>
     <div class="kit-foot kit-save-row">
       <span id="kit-changes" class="pill">No changes</span>
@@ -468,6 +484,7 @@
         <tr><th scope="row">Bars</th><td>Length of the current pattern. Shortening it removes notes past the new end, and Undo brings them back.</td></tr>
         <tr><th scope="row">Steps and Triplets</th><td>Grid size: 1/8, 1/16 or 1/32. Triplets puts three steps where there were two.</td></tr>
         <tr><th scope="row">Play mode (1 N L R)</th><td>The small button beside each pad's M sets how the pad plays its sample, as on the MPC: <b>1</b> One shot plays all of it, <b>N</b> Note on only while the note lasts, <b>L</b> Loop goes round while the note lasts, and <b>R</b> Reverse plays all of it backwards. Click it for the next one. The Kit tab's <b>Play</b> menu sets it too. Save keeps it in the project. Loop hasn't been checked against a project saved on an MPC Sample yet.</td></tr>
+        <tr><th scope="row">Knob FX</th><td>In the Kit tab, under the pads. The MPC Sample has one Knob FX effect at a time, and you choose which pads play through it: press <b>Choose pads</b> and click them, or use <b>FX</b> for the selected pad. Pads on it are marked FX. You can switch between <b>LP Filter</b> and <b>Tape Delay</b>, or edit the settings of whichever effect the project was saved with. From this computer you hear a stand-in for the effect, not the MPC's own sound. Save keeps it in the project. Projects changed here haven't been checked on an MPC Sample yet.</td></tr>
         <tr><th scope="row">Reverse one hit</th><td>Right-click a step and press <b>Reverse</b>. The MPC reverses whole pads, not single notes, so the hit moves to a copy of its pad that plays in reverse, on the first empty pad (or one already made). The copy uses the same sample file. Press Reverse again on the moved hit to put it back.</td></tr>
         <tr><th scope="row">Length</th><td>How long new steps last. <b>Sample</b>, the default, makes each one as long as its pad's sample plays at the tempo shown, with the pad's tuning, so you can see where each sound ends. A pad with no sample here gets one step. Off records notes as long as they're held, and clicked steps last one step. Choose a longer value for loops, so they aren't cut off in Note On mode.</td></tr>
         <tr><th scope="row">Note repeat</th><td>New steps play 2-8 evenly spaced hits, drawn as bars in the step. They're saved as separate notes.</td></tr>
@@ -498,19 +515,20 @@
     </ul>
   </div>
 </dialog>
-<script src="xpj.js?v=202612130100"></script>
-<script src="backend.js?v=202612130100"></script>
+<script src="xpj.js?v=202612221600"></script>
+<script src="backend.js?v=202612221600"></script>
 <script src="sync.js?v=202612150000"></script>
 <script src="recorder.js?v=202612122300"></script>
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="samples.js?v=202612021200"></script>
-<script src="kit.js?v=202612130100"></script>
+<script src="knobfx.js?v=202612221600"></script>
+<script src="kit.js?v=202612221600"></script>
 <script src="library-tags.js?v=202612031200"></script>
 <script src="synth.js?v=202612031900"></script>
 <script src="sounds.js?v=202612032100"></script>
 <script src="new-work.js?v=202612140700"></script>
-<script src="app.js?v=202612151200"></script>
+<script src="app.js?v=202612221600"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {
